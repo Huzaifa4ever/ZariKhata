@@ -59,6 +59,8 @@ export interface Product {
   category?: Category | null;
   brand?: string | null;
   unit: string;
+  /** What is inside one unit: "800 ml", "50 kg". Never a quantity. */
+  packSize?: string | null;
   lastPurchaseCost: string;
   sellingPrice: string;
   minStockThreshold: string;
@@ -100,6 +102,8 @@ export interface Purchase {
   dueDate?: string | null;
   subtotal: string;
   discount: string;
+  /** The percentage behind `discount`, when one was entered. `discount` is the money. */
+  discountPercent?: string | null;
   total: string;
   amountPaid: string;
   balance: string;
@@ -139,6 +143,7 @@ export interface Sale {
   dueDate?: string | null;
   subtotal: string;
   discount: string;
+  discountPercent?: string | null;
   total: string;
   amountPaid: string;
   balance: string;
@@ -201,6 +206,9 @@ export interface Expense {
   amount: string;
   expenseDate: string;
   description?: string | null;
+  /** The company this cost relates to. Tagging only - never a supplier payable. */
+  supplierId?: number | null;
+  supplier?: { id: number; name: string } | null;
   /** Who the money was spent on - the owner, or a particular employee. */
   forUserId?: number | null;
   forUser?: { id: number; name: string; role: 'OWNER' | 'EMPLOYEE' } | null;
@@ -242,8 +250,108 @@ export interface DashboardSnapshot {
   salesTrend: Array<{ date: string; sales: string; expenses: string }>;
   topProducts: Array<{ name: string; quantity: string; value: string }>;
   finance: FinanceSummary;
+  kpi: HeadlineFigures;
   pendingArrivals: PendingArrival[];
   pendingArrivalCount: number;
+}
+
+/**
+ * The three headline cards. Cash is a point-in-time figure; sales and
+ * purchases cover the stated period, which is why the period travels with
+ * them rather than being assumed by the page.
+ */
+export interface HeadlineFigures {
+  cashInHand: string;
+  bankBalance: string;
+  cashAndBank: string;
+  totalSale: string;
+  totalPurchase: string;
+  period: { label: string; from: string; to: string };
+}
+
+/* ---------- company ledger ---------- */
+
+export type LedgerRowType = 'OPENING' | 'PURCHASE' | 'PAYMENT' | 'ADVANCE' | 'RETURN' | 'ADJUSTMENT' | 'EXPENSE';
+
+export interface CompanySummaryRow {
+  id: number;
+  name: string;
+  phone?: string | null;
+  address?: string | null;
+  isActive: boolean;
+  openingBalance: string;
+  totalPurchases: string;
+  totalPayments: string;
+  /** What we still owe them. */
+  outstanding: string;
+  /** What they are holding of ours. */
+  creditBalance: string;
+  /** Paid but not yet matched to an invoice - what an invoice can draw on. */
+  unappliedPayments: string;
+  /** Operating costs about them. Never part of the balance. */
+  relatedExpenses: string;
+  lastPurchaseDate: string | null;
+  lastPaymentDate: string | null;
+}
+
+export interface CompanyLedgerRow {
+  id: number;
+  date: string;
+  type: LedgerRowType;
+  reference: string;
+  description: string;
+  method: string | null;
+  account: string | null;
+  purchaseId: number | null;
+  paymentId: number | null;
+  invoiceStatus: DocumentStatus | null;
+  invoiceTotal: string | null;
+  invoicePaid: string | null;
+  invoiceBalance: string | null;
+  unapplied: string | null;
+  debit: string;
+  credit: string;
+  /** Blank for an expense row: it does not move what we owe. */
+  balance: string;
+  amount?: string;
+}
+
+export interface CompanyOpenInvoice {
+  id: number;
+  invoiceNumber: string;
+  invoiceDate: string;
+  total: string;
+  amountPaid: string;
+  balance: string;
+  status: DocumentStatus;
+  arrivalStatus: ArrivalStatus;
+}
+
+export interface CompanyLedger {
+  company: { id: number; name: string; phone?: string | null; address?: string | null; type?: string | null; isActive: boolean };
+  summary: {
+    openingBalance: string;
+    totalPurchases: string;
+    totalPayments: string;
+    outstanding: string;
+    creditBalance: string;
+    unappliedPayments: string;
+    /** Signed: positive we owe, negative they hold ours. */
+    balance: string;
+    relatedExpenses: string;
+  };
+  period: {
+    from: string | null;
+    to: string | null;
+    openingBalance: string;
+    purchases: string;
+    payments: string;
+    closingBalance: string;
+    expenses: string;
+  };
+  openInvoices: CompanyOpenInvoice[];
+  unappliedPayments: Array<{ id: number; date: string; amount: string; allocated: string; unapplied: string }>;
+  rows: CompanyLedgerRow[];
 }
 
 export interface PendingArrival {

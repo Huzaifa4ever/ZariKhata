@@ -15,6 +15,13 @@ import { ReceiveOrderModal, outstandingOf } from '../components/ReceiveOrderModa
 import { DeliveryHistoryModal, DeliveryHistoryButton } from '../components/DeliveryHistory';
 import type { Purchase } from '../api/types';
 import { FilterBar, usePaged, textMatches, withinRange, type DateRange } from '../components/LedgerFilters';
+import {
+  DiscountField,
+  discountAmount,
+  discountPayload,
+  emptyDiscount,
+  type DiscountState,
+} from '../components/DiscountField';
 
 /** "4 of 10 arrived" for the list, without opening the invoice. */
 function arrivalSummary(p: Purchase): string {
@@ -224,13 +231,25 @@ function NewPurchaseModal({ onClose, onCreated }: { onClose: () => void; onCreat
   const { data: accounts } = useQuery({ queryKey: ['accounts'], queryFn: api.listAccounts });
 
   const [supplierId, setSupplierId] = useState<number | ''>('');
+  // Whether this company is holding money of ours, so the form can offer to
+  // spend it rather than making the shopkeeper pay twice and sort it out on
+  // the ledger page afterwards.
+  const { data: company } = useQuery({
+    queryKey: ['company-position', supplierId],
+    queryFn: () => api.getCompanyPosition(Number(supplierId)),
+    enabled: supplierId !== '',
+    staleTime: 0,
+  });
   const [supplierInvoiceNumber, setSupplierInvoiceNumber] = useState('');
   const [invoiceDate, setInvoiceDate] = useState(todayIsoDate());
   // Two genuinely different things: goods carried back from the dealer today,
   // versus an order placed for delivery later. Only the first is stock now.
   const [isOrder, setIsOrder] = useState(false);
   const [expectedArrivalDate, setExpectedArrivalDate] = useState('');
-  const [discount, setDiscount] = useState('0');
+  const [discount, setDiscount] = useState<DiscountState>(emptyDiscount);
+  // Money this company is already holding. Ticking this settles the invoice
+  // with it rather than paying again - nothing leaves the drawer.
+  const [useCredit, setUseCredit] = useState(false);
   const [items, setItems] = useState<LineItem[]>([{ productId: '', quantity: '', unitCost: '', discount: '0', expiryDate: '' }]);
   const [payStatus, setPayStatus] = useState<PayStatus>('UNPAID');
   const [initialPaymentAmount, setInitialPaymentAmount] = useState('');
@@ -246,11 +265,22 @@ function NewPurchaseModal({ onClose, onCreated }: { onClose: () => void; onCreat
     return Math.max(0, Number(it.quantity || 0) * Number(it.unitCost || 0) - Number(it.discount || 0));
   }
 
-  const total = items.reduce((sum, it) => sum + lineTotal(it), 0) - Number(discount || 0);
+  const subtotal = items.reduce((sum, it) => sum + lineTotal(it), 0);
+  const invoiceDiscount = discountAmount(subtotal, discount);
+  const total = Math.max(0, subtotal - invoiceDiscount);
 
-  // Capped at the total so an over-typed amount can't create a negative balance.
+  // What the company is holding of ours, and what of it this invoice can
+  // actually absorb.
+  const creditHeld = Number(company?.unappliedPayments ?? 0);
+  const creditApplied = useCredit ? Math.min(creditHeld, total) : 0;
+  const afterCredit = Math.max(0, total - creditApplied);
+
+  // Deliberately NOT capped at the total. Sending more than this invoice
+  // comes to is ordinary - you clear an old balance at the same time - and
+  // the excess is kept as company credit rather than being refused.
   const paidNow =
-    payStatus === 'PAID' ? total : payStatus === 'PARTIAL' ? Math.min(total, Number(initialPaymentAmount || 0)) : 0;
+    payStatus === 'PAID' ? afterCredit : payStatus === 'PARTIAL' ? Number(initialPaymentAmount || 0) : 0;
+  const overpay = Math.max(0, paidNow - afterCredit);
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -260,7 +290,8 @@ function NewPurchaseModal({ onClose, onCreated }: { onClose: () => void; onCreat
         invoiceDate: new Date(invoiceDate).toISOString(),
         isOrder,
         expectedArrivalDate: isOrder && expectedArrivalDate ? expectedArrivalDate : undefined,
-        discount: Number(discount || 0),
+        ...discountPayload(discount),
+        useAdvanceCredit: creditApplied > 0 ? true : undefined,
         items: items
           .filter((it) => it.productId !== '' && Number(it.quantity) > 0)
           .map((it) => ({
@@ -290,7 +321,9 @@ function NewPurchaseModal({ onClose, onCreated }: { onClose: () => void; onCreat
           e.preventDefault();
           setError(null);
           if (!supplierId) return setError('Choose a supplier.');
-          if (payStatus !== 'UNPAID' && !accountId) return setError('Choose which account the money goes into.');
+          if (payStatus !== 'UNPAID' && paidNow > 0 && !accountId) {
+            return setError('Choose which account the money comes from.');
+          }
           if (payStatus === 'PARTIAL' && paidNow <= 0) return setError('Enter how much is being paid now.');
           mutation.mutate();
         }}
@@ -353,7 +386,9 @@ function NewPurchaseModal({ onClose, onCreated }: { onClose: () => void; onCreat
         </div>
 
         <h4 style={{ marginTop: 16 }}>Items</h4>
-        {items.map((item, i) => (
+        {items.map((item, i) => {
+          const picked = (products ?? []).find((p) => p.id === item.productId);
+          return (
           <div
             key={i}
             className="form-grid line-row"
@@ -377,7 +412,10 @@ function NewPurchaseModal({ onClose, onCreated }: { onClose: () => void; onCreat
               />
             </div>
             <div className="field">
-              <label>Qty</label>
+              <label>
+                Qty
+                {picked?.packSize && <span className="pack-size">{picked.packSize} each</span>}
+              </label>
               <input type="number" min="0" step="any" value={item.quantity} onChange={(e) => updateItem(i, { quantity: e.target.value })} required />
             </div>
             <div className="field">
@@ -407,7 +445,8 @@ function NewPurchaseModal({ onClose, onCreated }: { onClose: () => void; onCreat
               </button>
             </div>
           </div>
-        ))}
+          );
+        })}
         <button
           type="button"
           className="btn secondary small"
@@ -416,15 +455,26 @@ function NewPurchaseModal({ onClose, onCreated }: { onClose: () => void; onCreat
           + Add item
         </button>
 
-        <div className="form-grid" style={{ marginTop: 16 }}>
-          <div className="field">
-            <label>Invoice discount</label>
-            <input type="number" min="0" step="0.01" value={discount} onChange={(e) => setDiscount(e.target.value)} />
+        <DiscountField subtotal={subtotal} discount={discount} onChange={setDiscount} />
+
+        {creditHeld > 0 && (
+          <div className="notice-info" style={{ marginTop: 14 }}>
+            <label className="check-row" style={{ margin: 0 }}>
+              <input type="checkbox" checked={useCredit} onChange={(e) => setUseCredit(e.target.checked)} />
+              <span>
+                Use the {formatMoney(creditHeld)} {company?.name ?? 'this company'} is holding
+                <span className="hint" style={{ display: 'block' }}>
+                  Already paid and not yet matched to an invoice. Applying it settles{' '}
+                  {formatMoney(Math.min(creditHeld, total))} of this purchase without any further money
+                  leaving your account.
+                </span>
+              </span>
+            </label>
           </div>
-        </div>
+        )}
 
         <PaymentStatusFields
-          total={total}
+          total={afterCredit}
           status={payStatus}
           onStatusChange={setPayStatus}
           amount={initialPaymentAmount}
@@ -432,9 +482,18 @@ function NewPurchaseModal({ onClose, onCreated }: { onClose: () => void; onCreat
           accountId={accountId}
           onAccountChange={setAccountId}
           accounts={accounts}
-          partyLabel="You pay the supplier"
+          partyLabel={creditApplied > 0 ? 'You pay on top of the credit' : 'You pay the supplier'}
           direction="out"
+          allowOverpay
         />
+
+        {overpay > 0 && (
+          <div className="notice-info" style={{ marginTop: 12 }}>
+            {formatMoney(overpay)} more than this invoice needs. It will be held as{' '}
+            <strong>company credit</strong> on their ledger, ready for the next purchase - nothing is
+            lost.
+          </div>
+        )}
 
         <div style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
           <button type="button" className="btn secondary" onClick={onClose}>

@@ -51,8 +51,11 @@ const createSchema = z.object({
   invoiceDate: z.string(),
   dueDate: z.string().optional(),
   discount: z.number().min(0).optional(),
+  discountPercent: z.number().min(0).max(100).optional(),
   notes: z.string().optional(),
   items: z.array(itemSchema).min(1),
+  // true = use as much company credit as fits; a number caps it.
+  useAdvanceCredit: z.union([z.boolean(), z.number().positive()]).optional(),
   initialPayment: z
     .object({
       accountId: z.number().int(),

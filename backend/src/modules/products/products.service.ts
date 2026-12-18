@@ -92,6 +92,8 @@ export interface CreateProductInput {
   categoryId?: number;
   brand?: string;
   unit: string;
+  /** "800 ml", "1 Liter", "50 kg" - what is inside one `unit`. */
+  packSize?: string;
   sellingPrice: number;
   minStockThreshold?: number;
   preferredSupplierId?: number;
@@ -150,6 +152,7 @@ export async function createProduct(businessId: number, userId: number, input: C
         categoryId: input.categoryId,
         brand: input.brand,
         unit: input.unit,
+        packSize: input.packSize?.trim() || null,
         sellingPrice: input.sellingPrice,
         lastPurchaseCost: input.openingStockCost ?? 0,
         minStockThreshold: input.minStockThreshold ?? 0,
@@ -208,6 +211,7 @@ export interface UpdateProductInput {
   categoryId?: number | null;
   brand?: string;
   unit?: string;
+  packSize?: string | null;
   sellingPrice?: number;
   minStockThreshold?: number;
   preferredSupplierId?: number | null;
@@ -226,7 +230,12 @@ export async function updateProduct(
 ) {
   const before = await prisma.product.findFirst({ where: { id, businessId } });
   if (!before) throw AppError.notFound('Product not found');
-  const updated = await prisma.product.update({ where: { id }, data: input });
+  const updated = await prisma.product.update({
+    where: { id },
+    // A cleared packaging box arrives as "", which would otherwise be stored
+    // as an empty string and print as a stray separator on every invoice.
+    data: { ...input, ...(input.packSize !== undefined ? { packSize: input.packSize?.trim() || null } : {}) },
+  });
   await writeAuditLog(prisma, {
     businessId,
     userId,

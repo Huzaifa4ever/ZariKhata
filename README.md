@@ -105,6 +105,28 @@ Transaction-ledger-based with verifiable derived balances (not full
 double-entry bookkeeping) — see the top of `backend/prisma/schema.prisma`
 for the full rationale.
 
+### Company (supplier) money
+
+The **Company Ledger** page is a view over that same ledger, not a second set
+of books. Two figures are deliberately reported separately, because treating
+them as one is how supplier accounting goes wrong:
+
+| Figure | What it means |
+|---|---|
+| Advance / credit balance | The ledger answer: opening + debits − credits. Negative means the company is holding our money. |
+| Unapplied payments | The allocation answer: money paid that is not yet matched to any invoice — the pool a purchase can draw on. |
+
+They agree whenever an account started at zero, and diverge when there was an
+opening balance (an opening balance is not an invoice, so nothing can be
+allocated to it). Applying credit to a purchase writes an allocation row and
+nothing else — no second ledger entry, no second account transaction — because
+the money left the drawer when the payment was recorded. See
+`backend/src/lib/supplierCredit.ts`.
+
+Operating expenses can name a company (freight, loading, delivery). They are
+listed on that company's ledger for context and are **never** part of its
+balance: they are running costs, not money owed to the supplier.
+
 ## Status
 
 Built and tested locally: automated backend test suite plus manual browser

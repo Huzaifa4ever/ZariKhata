@@ -5,7 +5,7 @@ import * as api from '../api/resources';
 import { formatDate, todayIsoDate } from '../lib/format';
 import { LoadingState, ErrorBanner, EmptyState } from '../components/StatusBits';
 import { TrendChart, TopProducts } from '../components/Charts';
-import type { PendingArrival } from '../api/types';
+import type { HeadlineFigures, PendingArrival } from '../api/types';
 import { PartyDetail, type PartyRef } from '../components/PartyDetail';
 import {
   Band,
@@ -187,37 +187,8 @@ export function DashboardPage() {
 
       {/* ---- 1. the standing: the one saturated field on the page ---- */}
       <Band>
-        <div className="standing">
-          <div className="standing-head">
-            <span>The standing</span>
-            <span>as at {formatDate(todayIsoDate())}</span>
-          </div>
-          <div className="standing-figures">
-            <div className={`standing-figure lead${Number(data.cashAndBank) < 0 ? ' short' : ''}`}>
-              <span className="label">Cash &amp; bank</span>
-              <span className="value"><Money value={data.cashAndBank} /></span>
-              {/* A negative figure here is the books saying money left a
-                  drawer that was already empty. Saying "what you can spend
-                  today" over it is worse than saying nothing. */}
-              <span className="sub">
-                {Number(data.cashAndBank) < 0
-                  ? 'overdrawn - check the cash book on Accounts'
-                  : 'what you can spend today'}
-              </span>
-            </div>
-            <div className="standing-figure">
-              <span className="label">On the shelves</span>
-              <span className="value"><Money value={data.stockValue} /></span>
-              <span className="sub">stock at cost</span>
-            </div>
-            <div className="standing-figure">
-              <span className="label">Net position</span>
-              <span className="value"><Money value={f.netPosition} /></span>
-              <span className="sub">held, plus owed to you, less owed</span>
-            </div>
-          </div>
-          <SolvencyRule receivable={Number(f.receivables.total)} payable={Number(f.payables.total)} />
-        </div>
+        <HeadlineCards fallback={data.kpi} stockValue={data.stockValue} netPosition={f.netPosition} />
+        <SolvencyRule receivable={Number(f.receivables.total)} payable={Number(f.payables.total)} />
       </Band>
 
       {/* ---- 2. today, against fourteen ordinary days ---- */}
@@ -363,6 +334,107 @@ export function DashboardPage() {
       )}
 
       {party && <PartyDetail party={party} onClose={() => setParty(null)} />}
+    </div>
+  );
+}
+
+/**
+ * The three figures the shop is actually asking for, said plainly.
+ *
+ * What was here before was "Cash & bank", "On the shelves" and "Net
+ * position" - two of which are composites that need explaining, and one of
+ * which ("net position") is a bookkeeping idea rather than a question anyone
+ * walks in with. These three are each one unambiguous thing:
+ *
+ *   Cash in hand   - the drawer, now. Not the bank, and emphatically not
+ *                    what customers owe: an "available cash" figure that
+ *                    silently included receivables would be a lie you could
+ *                    spend against.
+ *   Total sale     - billed sales at their final, discounted amount.
+ *   Total purchase - what was bought in, over the same window.
+ *
+ * Cash is a figure for today whatever period is chosen, which the card says
+ * out loud rather than leaving the reader to assume otherwise. Stock value
+ * and net position are kept as a quieter second line, because they were
+ * genuinely useful - just not headline material.
+ */
+function HeadlineCards({
+  fallback,
+  stockValue,
+  netPosition,
+}: {
+  fallback: HeadlineFigures;
+  stockValue: string;
+  netPosition: string;
+}) {
+  const [period, setPeriod] = useState<api.KpiPeriod>('month');
+
+  // The dashboard payload already carries the month, so the default period
+  // paints immediately and only a changed period costs a request.
+  const { data } = useQuery({
+    queryKey: ['dashboard-kpis', period],
+    queryFn: () => api.getDashboardKpis({ period }),
+    enabled: period !== 'month',
+    staleTime: 0,
+  });
+
+  const kpi = period === 'month' ? fallback : data ?? fallback;
+  const cash = Number(kpi.cashInHand);
+
+  return (
+    <div className="standing">
+      <div className="standing-head">
+        <span>The standing</span>
+        <div className="chart-range">
+          <select
+            value={period}
+            onChange={(e) => setPeriod(e.target.value as api.KpiPeriod)}
+            aria-label="Period for sales and purchases"
+          >
+            <option value="today">Today</option>
+            <option value="month">This month</option>
+            <option value="year">This year</option>
+            <option value="all">All time</option>
+          </select>
+        </div>
+      </div>
+
+      <div className="standing-figures">
+        <div className={`standing-figure lead${cash < 0 ? ' short' : ''}`}>
+          <span className="label">Cash in hand</span>
+          <span className="value"><Money value={kpi.cashInHand} /></span>
+          {/* A negative figure here is the books saying money left a drawer
+              that was already empty. Saying "what you can spend today" over
+              it is worse than saying nothing. */}
+          <span className="sub">
+            {cash < 0
+              ? 'overdrawn - check the cash book on Accounts'
+              : `in the drawer as at ${formatDate(todayIsoDate())}`}
+          </span>
+        </div>
+        <div className="standing-figure">
+          <span className="label">Total sale</span>
+          <span className="value"><Money value={kpi.totalSale} /></span>
+          <span className="sub">billed {kpi.period.label.toLowerCase()}, after discounts</span>
+        </div>
+        <div className="standing-figure">
+          <span className="label">Total purchase</span>
+          <span className="value"><Money value={kpi.totalPurchase} /></span>
+          <span className="sub">bought in {kpi.period.label.toLowerCase()}</span>
+        </div>
+      </div>
+
+      <div className="standing-aside">
+        <span>
+          In the bank <strong><Money value={kpi.bankBalance} /></strong>
+        </span>
+        <span>
+          On the shelves <strong><Money value={stockValue} /></strong>
+        </span>
+        <span>
+          Net position <strong><Money value={netPosition} /></strong>
+        </span>
+      </div>
     </div>
   );
 }

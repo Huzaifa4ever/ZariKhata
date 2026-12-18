@@ -6,6 +6,7 @@ import { ThemeToggle } from './ThemeToggle';
 import { useAdminMode } from '../admin/AdminMode';
 import {
   IconAccounts,
+  IconCompanyLedger,
   IconDashboard,
   IconExpenses,
   IconFarmers,
@@ -54,6 +55,7 @@ const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [
     label: 'Money',
     items: [
       { to: '/expenses', label: 'Expenses', Icon: IconExpenses },
+      { to: '/company-ledger', label: 'Company Ledger', Icon: IconCompanyLedger },
       { to: '/accounts', label: 'Accounts', Icon: IconAccounts },
     ],
   },

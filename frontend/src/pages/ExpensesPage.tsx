@@ -26,24 +26,27 @@ export function ExpensesPage() {
   const { data: users } = useQuery({ queryKey: ['users'], queryFn: api.listUsers, enabled: isOwner });
   const { data: categories } = useQuery({ queryKey: ['expense-categories'], queryFn: api.listExpenseCategories });
   const { data: accounts } = useQuery({ queryKey: ['accounts'], queryFn: api.listAccounts });
+  const { data: suppliers } = useQuery({ queryKey: ['suppliers', ''], queryFn: () => api.listSuppliers() });
   const { data: expenses, isLoading, error } = useQuery({ queryKey: ['expenses'], queryFn: () => api.listExpenses() });
 
   const [search, setSearch] = useState('');
   const [range, setRange] = useState<DateRange>({ from: '', to: '' });
   const [filterCategory, setFilterCategory] = useState('');
+  const [filterSupplier, setFilterSupplier] = useState('');
 
   const filtered = useMemo(() => {
     const all = (expenses ?? []) as Expense[];
     return all.filter((e) => {
       if (filterCategory && String(e.categoryId) !== filterCategory) return false;
+      if (filterSupplier && String(e.supplierId ?? '') !== filterSupplier) return false;
       if (!withinRange(e.expenseDate, range)) return false;
       if (!search.trim()) return true;
       return textMatches(
-        `${e.category?.name ?? ''} ${e.account?.name ?? ''} ${e.description ?? ''} ${e.forUser?.name ?? ''}`,
+        `${e.category?.name ?? ''} ${e.account?.name ?? ''} ${e.description ?? ''} ${e.forUser?.name ?? ''} ${e.supplier?.name ?? ''}`,
         search,
       );
     });
-  }, [expenses, search, range, filterCategory]);
+  }, [expenses, search, range, filterCategory, filterSupplier]);
 
   const { page, pager } = usePaged(filtered);
   const filteredTotal = filtered.reduce((sum, e) => sum + Number(e.amount), 0);
@@ -54,6 +57,7 @@ export function ExpensesPage() {
   const [description, setDescription] = useState('');
   const [expenseDate, setExpenseDate] = useState(todayIsoDate());
   const [forUserId, setForUserId] = useState<number | ''>('');
+  const [supplierId, setSupplierId] = useState<number | ''>('');
   const [deductFromSalary, setDeductFromSalary] = useState(false);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
@@ -79,6 +83,7 @@ export function ExpensesPage() {
         expenseDate: expenseDate || todayIsoDate(),
         description: description || undefined,
         forUserId: forUserId || undefined,
+        supplierId: supplierId || undefined,
         deductFromSalary,
       }),
     onSuccess: () => {
@@ -86,7 +91,9 @@ export function ExpensesPage() {
       setDescription('');
       setDeductFromSalary(false);
       setExpenseDate(todayIsoDate());
-      for (const k of ['expenses', 'dashboard', 'accounts', 'payroll']) qc.invalidateQueries({ queryKey: [k] });
+      for (const k of ['expenses', 'dashboard', 'accounts', 'payroll', 'company-ledger', 'ledger-companies']) {
+        qc.invalidateQueries({ queryKey: [k] });
+      }
     },
     onError: (e) => setFormError(e instanceof Error ? e.message : 'Could not record expense'),
   });
@@ -171,6 +178,28 @@ export function ExpensesPage() {
               </span>
             </div>
             <div className="field">
+              <label htmlFor="exp-company">Relates to company</label>
+              <select
+                id="exp-company"
+                value={supplierId}
+                onChange={(e) => setSupplierId(e.target.value ? Number(e.target.value) : '')}
+              >
+                <option value="">Not about a company</option>
+                {(suppliers ?? []).map((sup) => (
+                  <option key={sup.id} value={sup.id}>
+                    {sup.name}
+                  </option>
+                ))}
+              </select>
+              {/* The line this whole feature turns on: tagging a cost with a
+                  company files it on their ledger page for context. It is
+                  still a running cost, and it never becomes money owed to
+                  them - that only happens through a purchase or a payment. */}
+              <span className="hint">
+                Freight, loading, delivery. Stays a running cost - never added to what you owe them.
+              </span>
+            </div>
+            <div className="field">
               <label>Description</label>
               <input value={description} onChange={(e) => setDescription(e.target.value)} />
             </div>
@@ -241,6 +270,17 @@ export function ExpensesPage() {
               ))}
             </select>
           </label>
+          <label className="field inline">
+            <span>Company</span>
+            <select value={filterSupplier} onChange={(e) => setFilterSupplier(e.target.value)}>
+              <option value="">Any</option>
+              {(suppliers ?? []).map((sup) => (
+                <option key={sup.id} value={String(sup.id)}>
+                  {sup.name}
+                </option>
+              ))}
+            </select>
+          </label>
         </FilterBar>
       )}
 
@@ -265,6 +305,7 @@ export function ExpensesPage() {
                 <th>Date</th>
                 <th>Category</th>
                 <th>Account</th>
+                <th>Company</th>
                 <th>Spent on</th>
                 <th className="text-right">Amount</th>
                 <th>Description</th>
@@ -277,6 +318,7 @@ export function ExpensesPage() {
                   <td>{formatDate(e.expenseDate)}</td>
                   <td>{e.category?.name}</td>
                   <td>{e.account?.name}</td>
+                  <td className="cell-muted">{e.supplier?.name ?? '-'}</td>
                   <td>
                     {e.forUser ? e.forUser.name : 'The shop'}
                     {e.deductFromSalary && (
@@ -311,6 +353,16 @@ export function ExpensesPage() {
                         },
                         { key: 'description', label: 'Note' },
                         {
+                          key: 'supplierId',
+                          label: 'Relates to company',
+                          type: 'select',
+                          options: [
+                            { value: '', label: 'Not about a company' },
+                            ...(suppliers ?? []).map((sup) => ({ value: sup.id, label: sup.name })),
+                          ],
+                          hint: 'Context only - never money owed to them.',
+                        },
+                        {
                           key: 'forUserId',
                           label: 'Spent on',
                           type: 'select',
@@ -335,6 +387,7 @@ export function ExpensesPage() {
                         categoryId: String(e.categoryId),
                         accountId: String(e.accountId),
                         description: e.description ?? '',
+                        supplierId: e.supplierId ? String(e.supplierId) : '',
                         forUserId: e.forUserId ? String(e.forUserId) : '',
                         deductFromSalary: e.deductFromSalary ? 'yes' : 'no',
                       }}
@@ -345,18 +398,19 @@ export function ExpensesPage() {
                           categoryId: Number(v.categoryId),
                           accountId: Number(v.accountId),
                           description: v.description,
+                          supplierId: v.supplierId ? Number(v.supplierId) : null,
                           forUserId: v.forUserId ? Number(v.forUserId) : undefined,
                           deductFromSalary: v.deductFromSalary === 'yes',
                         })
                       }
-                      invalidate={['expenses', 'accounts', 'payroll']}
+                      invalidate={['expenses', 'accounts', 'payroll', 'company-ledger', 'ledger-companies']}
                     />
                     <DeleteButton
                       resource="expenses"
                       id={e.id}
                       label={`${e.category?.name ?? 'Expense'} - ${formatMoney(e.amount)}`}
                       description="The money is also put back into the account it was paid from."
-                      invalidate={['expenses', 'accounts', 'payroll']}
+                      invalidate={['expenses', 'accounts', 'payroll', 'company-ledger', 'ledger-companies']}
                     />
                     </div>
                   </td>

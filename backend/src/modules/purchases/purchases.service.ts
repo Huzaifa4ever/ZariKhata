@@ -8,7 +8,7 @@ import {
   StockMovementReason,
   PaymentMethod,
 } from '@prisma/client';
-import { prisma } from '../../db/prisma';
+import { prisma, type Tx } from '../../db/prisma';
 import { runInTransaction } from '../../lib/db';
 import { recordStockMovement } from '../../lib/stock';
 import { recordLedgerEntry } from '../../lib/ledger';
@@ -16,8 +16,10 @@ import { recordAccountTransaction } from '../../lib/accountLedger';
 import { nextInvoiceNumber } from '../../lib/invoiceNumber';
 import { writeAuditLog } from '../../lib/audit';
 import { AppError } from '../../lib/errors';
-import { deriveStatus } from '../../lib/invoiceStatus';
+import { deriveStatus, deriveStatusFromBalance } from '../../lib/invoiceStatus';
 import { parseBusinessDate } from '../../lib/dates';
+import { resolveDiscount } from '../../lib/discount';
+import { applyCreditToPurchase, getSupplierPosition } from '../../lib/supplierCredit';
 
 const Decimal = Prisma.Decimal;
 
@@ -46,9 +48,19 @@ export interface CreatePurchaseInput {
   invoiceDate: string;
   dueDate?: string;
   discount?: number;
+  /** A percentage of the subtotal, instead of typing the rupee figure. */
+  discountPercent?: number;
   notes?: string;
   items: PurchaseItemInput[];
   initialPayment?: { accountId: number; amount: number; method: PaymentMethod; notes?: string };
+  /**
+   * Put money this company is already holding towards this invoice.
+   *
+   * `true` means "as much as will fit"; a number caps it. Nothing new is paid
+   * and no cash moves - it only matches an earlier advance to the invoice it
+   * was always meant for.
+   */
+  useAdvanceCredit?: boolean | number;
 }
 
 export async function createPurchase(businessId: number, userId: number, input: CreatePurchaseInput) {
@@ -69,14 +81,18 @@ export async function createPurchase(businessId: number, userId: number, input: 
     return { ...item, lineTotal };
   });
   const subtotal = itemTotals.reduce((sum, i) => sum.plus(i.lineTotal), new Decimal(0));
-  const invoiceDiscount = new Decimal(input.discount ?? 0);
+  const { amount: invoiceDiscount, percent: discountPercent } = resolveDiscount(subtotal, input);
   const total = subtotal.minus(invoiceDiscount);
   if (total.lt(0)) throw AppError.badRequest('Total cannot be negative');
 
+  // Deliberately NOT capped at the invoice total any more. Paying a company
+  // more than this invoice comes to is an ordinary thing to do - you settle an
+  // old balance at the same time, or round the payment up - and refusing it
+  // forced the shopkeeper to either lie about the amount or make two trips
+  // through the form. The excess is allocated to nothing and stays as company
+  // credit, which is what it actually is.
   const initialPaymentAmount = new Decimal(input.initialPayment?.amount ?? 0);
-  if (initialPaymentAmount.gt(total)) {
-    throw AppError.badRequest('Initial payment cannot exceed the invoice total');
-  }
+  if (initialPaymentAmount.lt(0)) throw AppError.badRequest('A payment cannot be negative.');
 
   const isOrder = input.isOrder === true;
 
@@ -93,6 +109,7 @@ export async function createPurchase(businessId: number, userId: number, input: 
         dueDate: input.dueDate ? parseBusinessDate(input.dueDate) : null,
         subtotal: subtotal.toString(),
         discount: invoiceDiscount.toString(),
+        discountPercent: discountPercent ? discountPercent.toString() : null,
         total: total.toString(),
         amountPaid: '0',
         balance: total.toString(),
@@ -203,7 +220,22 @@ export async function createPurchase(businessId: number, userId: number, input: 
       },
     });
 
-    let finalPurchase = created;
+    // --- money, in the order a shopkeeper would do it ---
+    //
+    // Credit the company is already holding goes on first, because it is
+    // money that has left the drawer already; only what is still owed after
+    // that is worth paying again today. Doing it the other way round would
+    // leave an advance stranded on the account while fresh cash was handed
+    // over for an invoice it had been sent to cover.
+
+    if (input.useAdvanceCredit) {
+      await applyCreditToPurchaseIfAny(tx, {
+        businessId,
+        supplierId: input.supplierId,
+        purchaseId: created.id,
+        amount: typeof input.useAdvanceCredit === 'number' ? input.useAdvanceCredit : undefined,
+      });
+    }
 
     if (initialPaymentAmount.gt(0) && input.initialPayment) {
       const account = await tx.account.findFirst({
@@ -222,19 +254,28 @@ export async function createPurchase(businessId: number, userId: number, input: 
           createdByUserId: userId,
         },
       });
-      await tx.supplierPaymentAllocation.create({
-        data: { supplierPaymentId: payment.id, purchaseId: created.id, allocatedAmount: initialPaymentAmount.toString() },
-      });
 
-      finalPurchase = await tx.purchase.update({
-        where: { id: created.id },
-        data: {
-          amountPaid: initialPaymentAmount.toString(),
-          balance: total.minus(initialPaymentAmount).toString(),
-          status: deriveStatus(total, initialPaymentAmount),
-        },
-      });
+      // Only what this invoice still owes is matched to it. Anything over
+      // that is allocated to nothing, which is what leaves it sitting as
+      // company credit rather than vanishing into an invoice that did not
+      // cost that much.
+      const owedNow = new Decimal(
+        (await tx.purchase.findUniqueOrThrow({ where: { id: created.id } })).balance.toString(),
+      );
+      const appliedToInvoice = Decimal.min(initialPaymentAmount, owedNow);
 
+      if (appliedToInvoice.gt(0)) {
+        await tx.supplierPaymentAllocation.create({
+          data: {
+            supplierPaymentId: payment.id,
+            purchaseId: created.id,
+            allocatedAmount: appliedToInvoice.toString(),
+          },
+        });
+      }
+
+      // The full amount still leaves the account and still credits the
+      // company - an overpayment is not a smaller payment.
       await recordLedgerEntry(tx, {
         businessId,
         partyType: PartyType.SUPPLIER,
@@ -243,7 +284,11 @@ export async function createPurchase(businessId: number, userId: number, input: 
         amount: initialPaymentAmount,
         relatedType: 'SupplierPayment',
         relatedId: payment.id,
-        description: `Payment on purchase ${invoiceNumber}`,
+        description: appliedToInvoice.lt(initialPaymentAmount)
+          ? `Payment on purchase ${invoiceNumber} (${initialPaymentAmount
+              .minus(appliedToInvoice)
+              .toFixed(2)} kept as credit)`
+          : `Payment on purchase ${invoiceNumber}`,
         entryDate: created.invoiceDate,
       });
 
@@ -260,10 +305,48 @@ export async function createPurchase(businessId: number, userId: number, input: 
       });
     }
 
-    return finalPurchase;
+    // What this invoice has been paid is, by definition, the sum of what has
+    // been allocated to it - from applied credit, from today's payment, or
+    // from both. Deriving it here rather than adding the figures up by hand
+    // is what keeps it in step with the allocation rows, which is exactly
+    // what `npm run reconcile` checks.
+    const allocated = await tx.supplierPaymentAllocation.aggregate({
+      where: { purchaseId: created.id },
+      _sum: { allocatedAmount: true },
+    });
+    const paidSoFar = new Decimal(allocated._sum.allocatedAmount?.toString() ?? 0);
+    const owing = total.minus(paidSoFar);
+
+    return tx.purchase.update({
+      where: { id: created.id },
+      data: {
+        amountPaid: paidSoFar.toString(),
+        balance: owing.toString(),
+        status: deriveStatusFromBalance(owing, paidSoFar),
+      },
+    });
   });
 
   return getPurchaseDetail(businessId, purchase.id);
+}
+
+/**
+ * Apply whatever credit the company is holding, and shrug if there is none.
+ *
+ * On the purchase form "use the advance" is a tick box, and the amount sitting
+ * on the account can easily have been spent by an earlier invoice since the
+ * form was opened. Failing the whole purchase over that would lose a typed
+ * invoice to answer a question nobody asked - the goods still arrived and the
+ * bill is still real. So the purchase is saved either way and the balance
+ * simply reflects what was actually available.
+ */
+async function applyCreditToPurchaseIfAny(
+  tx: Tx,
+  params: { businessId: number; supplierId: number; purchaseId: number; amount?: number },
+) {
+  const position = await getSupplierPosition(tx, params.businessId, params.supplierId);
+  if (position.unappliedPayments.lte(0)) return;
+  await applyCreditToPurchase(tx, params);
 }
 
 export async function getPurchaseDetail(businessId: number, id: number) {

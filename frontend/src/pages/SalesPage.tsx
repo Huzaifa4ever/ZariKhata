@@ -15,6 +15,13 @@ import { PartyDetail, type PartyRef } from '../components/PartyDetail';
 import { SaleReturnModal } from '../components/SaleReturnModal';
 import { InvoiceDetailModal } from '../components/InvoiceDetailModal';
 import { FilterBar, usePaged, textMatches, withinRange, type DateRange } from '../components/LedgerFilters';
+import {
+  DiscountField,
+  discountAmount,
+  discountPayload,
+  emptyDiscount,
+  type DiscountState,
+} from '../components/DiscountField';
 
 interface LineItem {
   productId: number | '';
@@ -194,7 +201,7 @@ function NewSaleModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
   const [farmerId, setFarmerId] = useState<number | ''>('');
   const [customerName, setCustomerName] = useState('');
   const [invoiceDate, setInvoiceDate] = useState(todayIsoDate());
-  const [discount, setDiscount] = useState('0');
+  const [discount, setDiscount] = useState<DiscountState>(emptyDiscount);
   const [items, setItems] = useState<LineItem[]>([{ productId: '', quantity: '', unitPrice: '', discount: '0' }]);
   const [payStatus, setPayStatus] = useState<PayStatus>('UNPAID');
   const [initialPaymentAmount, setInitialPaymentAmount] = useState('');
@@ -209,7 +216,11 @@ function NewSaleModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
   }
 
   const subtotal = items.reduce((sum, it) => sum + lineTotal(it), 0);
-  const total = Math.max(0, subtotal - Number(discount || 0));
+  // The discounted figure, and the only one that goes anywhere: it is what
+  // the payment panel works against, what the farmer is billed, and what the
+  // server recomputes and stores.
+  const invoiceDiscount = discountAmount(subtotal, discount);
+  const total = Math.max(0, subtotal - invoiceDiscount);
 
   /**
    * How much of this product the shelf holds, less what earlier lines on this
@@ -257,7 +268,7 @@ function NewSaleModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
         farmerId: farmerId || null,
         customerName: farmerId ? undefined : customerName.trim() || undefined,
         invoiceDate: new Date(invoiceDate).toISOString(),
-        discount: Number(discount || 0),
+        ...discountPayload(discount),
         items: items
           .filter((it) => it.productId !== '' && Number(it.quantity) > 0)
           .map((it) => ({
@@ -337,7 +348,12 @@ function NewSaleModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
                 />
               </div>
               <div className="field">
-                <label>Qty</label>
+                <label>
+                  Qty
+                  {/* "20 bottles of 800 ml" - the packaging is a property of
+                      the bottle, never a multiplier on the 20. */}
+                  {product?.packSize && <span className="pack-size">{product.packSize} each</span>}
+                </label>
                 <input
                   type="number"
                   min="0"
@@ -403,12 +419,7 @@ function NewSaleModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
           + Add item
         </button>
 
-        <div className="form-grid" style={{ marginTop: 16 }}>
-          <div className="field">
-            <label>Invoice discount</label>
-            <input type="number" min="0" step="0.01" value={discount} onChange={(e) => setDiscount(e.target.value)} />
-          </div>
-        </div>
+        <DiscountField subtotal={subtotal} discount={discount} onChange={setDiscount} />
 
         <PaymentStatusFields
           total={total}

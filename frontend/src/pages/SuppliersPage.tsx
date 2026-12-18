@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as api from '../api/resources';
 import { formatMoney } from '../lib/format';
@@ -40,6 +41,7 @@ export function SuppliersPage() {
                 <th>Type</th>
                 <th>Phone</th>
                 <th className="text-right">Outstanding payable</th>
+                <th className="text-right">Credit held</th>
                 <th />
               </tr>
             </thead>
@@ -53,9 +55,25 @@ export function SuppliersPage() {
                   </td>
                   <td>{s.type ?? '-'}</td>
                   <td>{s.phone ?? '-'}</td>
-                  <td className="text-right">{formatMoney(s.outstandingBalance)}</td>
+                  {/* A negative supplier balance means they are holding our
+                      money. Printed raw it reads "Rs -9,000 payable", which
+                      looks like a bug; split into two columns it reads as
+                      what it is. */}
+                  <td className="text-right">
+                    {Number(s.outstandingBalance) > 0 ? formatMoney(s.outstandingBalance) : <span className="cell-muted">-</span>}
+                  </td>
+                  <td className="text-right">
+                    {Number(s.outstandingBalance) < 0 ? (
+                      <span className="badge paid">{formatMoney(-Number(s.outstandingBalance))}</span>
+                    ) : (
+                      <span className="cell-muted">-</span>
+                    )}
+                  </td>
                   <td>
                     <div className="row" style={{ gap: 4, justifyContent: 'flex-end' }}>
+                    <Link className="btn secondary small" to="/company-ledger" title={`Open the Company Ledger`}>
+                      Ledger
+                    </Link>
                     <EditButton
                       title={s.name}
                       fields={[

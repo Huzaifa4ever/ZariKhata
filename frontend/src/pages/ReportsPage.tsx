@@ -154,6 +154,7 @@ const REPORTS: ReportDef[] = [
     group: 'Stock', dateless: true, csv: true,
     columns: [
       { key: 'name', label: 'Product' }, { key: 'sku', label: 'Code', muted: true },
+      { key: 'packSize', label: 'Packing', align: 'center', muted: true },
       { key: 'unit', label: 'Unit', align: 'center' },
       { key: 'currentStock', label: 'Stock', align: 'right' }, MONEY('sellingPrice', 'Price'),
     ],
@@ -163,6 +164,7 @@ const REPORTS: ReportDef[] = [
     group: 'Stock', dateless: true, csv: true,
     columns: [
       { key: 'name', label: 'Product' }, { key: 'sku', label: 'Code', muted: true },
+      { key: 'packSize', label: 'Packing', align: 'center', muted: true },
       { key: 'currentStock', label: 'In stock', align: 'right' },
       { key: 'minStockThreshold', label: 'Minimum', align: 'right' },
     ],
@@ -172,6 +174,7 @@ const REPORTS: ReportDef[] = [
     group: 'Stock', dateless: true,
     columns: [
       { key: 'name', label: 'Product' }, { key: 'sku', label: 'Code', muted: true },
+      { key: 'packSize', label: 'Packing', align: 'center', muted: true },
       { key: 'currentStock', label: 'Stock', align: 'right' }, { key: 'state', label: 'Status' },
     ],
   },
@@ -180,6 +183,7 @@ const REPORTS: ReportDef[] = [
     group: 'Stock', dateless: true,
     columns: [
       { key: 'name', label: 'Product' }, { key: 'sku', label: 'Code', muted: true },
+      { key: 'packSize', label: 'Packing', align: 'center', muted: true },
       { key: 'quantity', label: 'Qty', align: 'right' }, MONEY('value', 'Value'),
     ],
     summary: (d) => [{ label: 'Total stock value', value: `Rs ${d.totalValue ?? d.total ?? 0}`, highlight: true }],

@@ -9,6 +9,7 @@ import { writeAuditLog } from '../../lib/audit';
 import { AppError } from '../../lib/errors';
 import { deriveStatus } from '../../lib/invoiceStatus';
 import { parseBusinessDate } from '../../lib/dates';
+import { resolveDiscount } from '../../lib/discount';
 
 const Decimal = Prisma.Decimal;
 
@@ -25,6 +26,8 @@ export interface CreateSaleInput {
   invoiceDate: string;
   dueDate?: string;
   discount?: number;
+  /** A percentage of the subtotal, instead of typing the rupee figure. */
+  discountPercent?: number;
   notes?: string;
   items: SaleItemInput[];
   initialPayment?: { accountId: number; amount: number; method: PaymentMethod; notes?: string };
@@ -51,7 +54,11 @@ export async function createSale(businessId: number, userId: number, input: Crea
     lineTotal: new Decimal(item.quantity).times(item.unitPrice).minus(item.discount ?? 0),
   }));
   const subtotal = lineTotals.reduce((sum, i) => sum.plus(i.lineTotal), new Decimal(0));
-  const invoiceDiscount = new Decimal(input.discount ?? 0);
+  const { amount: invoiceDiscount, percent: discountPercent } = resolveDiscount(subtotal, input);
+  // `total` is the discounted figure, and it is the only one anything
+  // downstream sees: the receivable posted to the farmer's ledger, the
+  // balance on the invoice, what the dashboard counts as a sale, and what
+  // profit and loss treats as revenue all read from here.
   const total = subtotal.minus(invoiceDiscount);
   if (total.lt(0)) throw AppError.badRequest('Total cannot be negative');
 
@@ -84,6 +91,7 @@ export async function createSale(businessId: number, userId: number, input: Crea
         dueDate: input.dueDate ? parseBusinessDate(input.dueDate) : null,
         subtotal: subtotal.toString(),
         discount: invoiceDiscount.toString(),
+        discountPercent: discountPercent ? discountPercent.toString() : null,
         total: total.toString(),
         amountPaid: '0',
         balance: total.toString(),

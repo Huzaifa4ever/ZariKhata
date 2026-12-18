@@ -93,6 +93,15 @@ export const IconExpenses = (p: IconProps) => (
   </Icon>
 );
 
+/* An open book with a column of figures down it - the khata itself. */
+export const IconCompanyLedger = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H11v16H5.5A1.5 1.5 0 0 1 4 18.5Z" />
+    <path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v16h5.5a1.5 1.5 0 0 0 1.5-1.5Z" />
+    <path d="M6.5 8.5h2M6.5 12h2M6.5 15.5h2M15.5 8.5h2M15.5 12h2" />
+  </Icon>
+);
+
 export const IconAccounts = (p: IconProps) => (
   <Icon {...p}>
     <path d="M3 9.5 12 4l9 5.5M4.5 9.5v8M19.5 9.5v8M3 20h18" />

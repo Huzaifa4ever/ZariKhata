@@ -18,6 +18,20 @@ export interface RecordSupplierPaymentInput {
   paymentDate?: string;
   notes?: string;
   idempotencyKey?: string;
+  /**
+   * Which invoices this payment settles.
+   *
+   * Three distinct meanings, and the empty array is not the same as the
+   * missing one:
+   *   undefined - decide for me (oldest outstanding invoice first)
+   *   [...]     - settle exactly these
+   *   []        - settle nothing; hold the whole amount as company credit
+   *
+   * That last case is what an advance is: money sent before there is anything
+   * to put it against. It still posts the full CREDIT to the company's
+   * ledger, so the balance goes negative and the credit is visible and
+   * spendable - it just isn't forced onto an invoice it was never meant for.
+   */
   allocations?: Array<{ purchaseId: number; amount: number }>;
 }
 
@@ -39,7 +53,7 @@ export async function recordSupplierPayment(businessId: number, userId: number, 
     const payment = await runInTransaction(async (tx) => {
       let allocations: Array<{ purchaseId: number; amount: Prisma.Decimal }>;
 
-      if (input.allocations && input.allocations.length > 0) {
+      if (input.allocations) {
         allocations = [];
         for (const a of input.allocations) {
           const purchase = await tx.purchase.findFirst({ where: { id: a.purchaseId, businessId, supplierId: input.supplierId } });

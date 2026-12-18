@@ -46,6 +46,8 @@ const createSchema = z.object({
   invoiceDate: z.string(),
   dueDate: z.string().optional(),
   discount: z.number().min(0).optional(),
+  // Decimals allowed: 2.5% is a real trade discount, not a rounding error.
+  discountPercent: z.number().min(0).max(100).optional(),
   notes: z.string().optional(),
   items: z.array(itemSchema).min(1),
   initialPayment: z

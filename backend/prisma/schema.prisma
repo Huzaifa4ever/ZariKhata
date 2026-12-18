@@ -66,6 +66,7 @@ model Business {
   backupRecords     BackupRecord[]
   salaryPayments    SalaryPayment[]
   employeeAdvances  EmployeeAdvance[]
+  supplierAdjustments SupplierAdjustment[]
 }
 
 enum UserRole {
@@ -145,6 +146,10 @@ model Supplier {
   payments      SupplierPayment[]
   ledgerEntries LedgerEntry[]
   preferredFor  Product[]
+  adjustments   SupplierAdjustment[]
+  /// Operating costs attributed to this company (freight, loading, delivery).
+  /// Deliberately NOT part of the payable - see the Expense model.
+  expenses      Expense[]
 
   @@index([businessId])
   @@index([businessId, name])
@@ -201,6 +206,12 @@ model Product {
   category            Category? @relation(fields: [categoryId], references: [id])
   brand               String?
   unit                String
+  /// How the product is packaged: "800 ml", "1 Liter", "50 kg". This is what
+  /// is inside ONE `unit`, never how many units were bought or sold - a line
+  /// reads "20 bottles of 800 ml", and only the 20 moves stock. Optional
+  /// because products that predate the field have no packaging recorded and
+  /// must keep working untouched.
+  packSize            String?
   lastPurchaseCost    Decimal   @default(0) @db.Decimal(12, 2)
   sellingPrice        Decimal   @default(0) @db.Decimal(12, 2)
   minStockThreshold   Decimal   @default(0) @db.Decimal(12, 3)
@@ -308,6 +319,11 @@ model Purchase {
   dueDate               DateTime?
   subtotal              Decimal        @db.Decimal(14, 2)
   discount              Decimal        @default(0) @db.Decimal(14, 2)
+  /// The percentage that produced `discount`, when one was entered that way.
+  /// `discount` stays the authority for every total, balance and report - this
+  /// only records how the figure was arrived at, so the invoice can print
+  /// "10% (Rs 1,000)". Null means a flat amount was typed instead.
+  discountPercent       Decimal?       @db.Decimal(6, 3)
   total                 Decimal        @db.Decimal(14, 2)
   amountPaid            Decimal        @default(0) @db.Decimal(14, 2)
   balance               Decimal        @db.Decimal(14, 2)
@@ -471,6 +487,9 @@ model Sale {
   dueDate         DateTime?
   subtotal        Decimal        @db.Decimal(14, 2)
   discount        Decimal        @default(0) @db.Decimal(14, 2)
+  /// See Purchase.discountPercent: a record of how the discount was entered,
+  /// never the figure the books are built on.
+  discountPercent Decimal?       @db.Decimal(6, 3)
   total           Decimal        @db.Decimal(14, 2)
   amountPaid      Decimal        @default(0) @db.Decimal(14, 2)
   balance         Decimal        @db.Decimal(14, 2)
@@ -664,6 +683,18 @@ model Expense {
   description              String?
   createdByUserId          Int?
   createdByUser            User?           @relation("ExpenseCreatedBy", fields: [createdByUserId], references: [id])
+  /// The company this operating cost relates to, when it relates to one:
+  /// freight on their delivery, loading their truck, their share of a
+  /// delivery charge.
+  ///
+  /// Deliberately NOT a supplier payable. This is a cost of doing business
+  /// that happens to be about a company; it is not money owed to them for
+  /// goods, and it posts no LedgerEntry. The Company Ledger lists these
+  /// alongside the account but outside the balance, which is the whole point:
+  /// treating freight as a supplier advance would both overstate what has
+  /// been paid for stock and understate running costs.
+  supplierId               Int?
+  supplier                 Supplier?       @relation(fields: [supplierId], references: [id])
   /// Who the money was spent on - the owner, or a particular employee. Every
   /// expense belongs to somebody, so a cost can always be traced to a person.
   forUserId                Int?
@@ -680,6 +711,7 @@ model Expense {
   @@index([businessId, expenseDate])
   @@index([businessId, categoryId])
   @@index([businessId, forUserId])
+  @@index([businessId, supplierId])
 }
 
 enum AccountType {
@@ -759,6 +791,38 @@ model LedgerEntry {
   @@index([businessId, partyType, farmerId])
   @@index([businessId, partyType, supplierId])
   @@index([relatedType, relatedId])
+}
+
+/// A correction to what a company's account says, with no money moving.
+///
+/// Three things a payment cannot express: a credit note the company issued
+/// after the invoice was filed, a rounding-off or claim they agreed to write
+/// down, and an opening balance that turned out to be wrong. Editing the
+/// payable directly would be the easy answer and the wrong one - the balance
+/// is derived from the ledger, so a correction has to BE a ledger row or it
+/// vanishes the moment anything is recomputed.
+///
+/// So this posts an ordinary LedgerEntry like a purchase or a payment does,
+/// and exists as a table only to carry the reason and the name of whoever
+/// decided it. It never touches cash or bank: an adjustment that moves money
+/// is a payment, not an adjustment.
+model SupplierAdjustment {
+  id              Int                @id @default(autoincrement())
+  businessId      Int
+  business        Business           @relation(fields: [businessId], references: [id])
+  supplierId      Int
+  supplier        Supplier           @relation(fields: [supplierId], references: [id])
+  direction       LedgerDirection
+  amount          Decimal            @db.Decimal(14, 2)
+  adjustmentDate  DateTime           @default(now())
+  /// Required by the route: an unexplained change to a balance is the thing
+  /// this model exists to prevent.
+  reason          String
+  createdByUserId Int?
+  createdAt       DateTime           @default(now())
+
+  @@index([businessId, supplierId])
+  @@index([businessId, adjustmentDate])
 }
 
 // ---------------------------------------------------------------------------

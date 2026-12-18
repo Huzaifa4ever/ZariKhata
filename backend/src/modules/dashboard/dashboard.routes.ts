@@ -7,6 +7,8 @@ import {
   endOfBusinessDay,
   startOfBusinessMonth,
   endOfBusinessMonth,
+  startOfBusinessYear,
+  endOfBusinessYear,
   formatBusinessDate,
 } from '../../lib/dates';
 import * as analytics from '../../lib/analytics';
@@ -15,6 +17,70 @@ import { listProducts } from '../products/products.service';
 
 export const dashboardRouter = Router();
 dashboardRouter.use(requireAuth);
+
+/**
+ * The three figures the headline cards show, over a stated window.
+ *
+ * Kept as its own function and its own route because the period is the
+ * user's choice, and because every one of these is read straight out of the
+ * transaction tables - cash from AccountTransaction, sales and purchases from
+ * their invoices' `total`, which is the discounted figure. Nothing here is a
+ * stored summary, so creating, correcting or reversing anything moves them on
+ * the next load with no extra bookkeeping.
+ */
+async function headlineFigures(businessId: number, range: analytics.DateRange, label: string) {
+  const [cashInHand, bankBalance, totalSale, totalPurchase] = await Promise.all([
+    analytics.getCashInHand(businessId),
+    analytics.getBankBalance(businessId),
+    analytics.getSalesTotal(businessId, range),
+    analytics.getPurchasesTotal(businessId, range),
+  ]);
+
+  return {
+    // Point-in-time, not period: what is in the drawer is what is in the
+    // drawer today, whatever window the sales figures are showing.
+    cashInHand: cashInHand.toFixed(2),
+    bankBalance: bankBalance.toFixed(2),
+    cashAndBank: cashInHand.plus(bankBalance).toFixed(2),
+    totalSale: totalSale.toFixed(2),
+    totalPurchase: totalPurchase.toFixed(2),
+    period: {
+      label,
+      from: formatBusinessDate(range.from),
+      to: formatBusinessDate(range.to),
+    },
+  };
+}
+
+/** The window the headline cards cover. Months are how a shop closes its books. */
+function headlineRange(query: Record<string, unknown>): { range: analytics.DateRange; label: string } {
+  const period = typeof query.period === 'string' ? query.period : 'month';
+
+  if (typeof query.from === 'string' && typeof query.to === 'string') {
+    const { from, to } = parseDateRange(query);
+    return { range: { from, to }, label: `${formatBusinessDate(from)} to ${formatBusinessDate(to)}` };
+  }
+  if (period === 'today') {
+    return { range: { from: startOfBusinessDay(), to: endOfBusinessDay() }, label: 'Today' };
+  }
+  if (period === 'year') {
+    return { range: { from: startOfBusinessYear(), to: endOfBusinessYear() }, label: 'This year' };
+  }
+  if (period === 'all') {
+    // Far enough back to predate any shop using this, and the end of today.
+    return { range: { from: new Date('2000-01-01T00:00:00+05:00'), to: endOfBusinessDay() }, label: 'All time' };
+  }
+  return { range: { from: startOfBusinessMonth(), to: endOfBusinessMonth() }, label: 'This month' };
+}
+
+dashboardRouter.get('/kpis', async (req, res, next) => {
+  try {
+    const { range, label } = headlineRange(req.query as Record<string, unknown>);
+    res.json(await headlineFigures(req.businessId!, range, label));
+  } catch (err) {
+    next(err);
+  }
+});
 
 dashboardRouter.get('/', async (req, res, next) => {
   try {
@@ -49,6 +115,7 @@ dashboardRouter.get('/', async (req, res, next) => {
       monthSaleItems,
       finance,
       pendingArrivals,
+      kpi,
     ] = await Promise.all([
       analytics.getSalesTotal(businessId, today),
       analytics.getFarmerCollectionsTotal(businessId, today),
@@ -100,6 +167,9 @@ dashboardRouter.get('/', async (req, res, next) => {
         orderBy: [{ expectedArrivalDate: 'asc' }, { invoiceDate: 'asc' }],
         take: 20,
       }),
+      // The headline cards default to the month; the page can re-fetch /kpis
+      // for another window without reloading everything else on the screen.
+      headlineFigures(businessId, month, 'This month'),
     ]);
 
     // --- trend series: one bucket per business day, zero-filled so the chart
@@ -159,6 +229,7 @@ dashboardRouter.get('/', async (req, res, next) => {
       },
       cashAndBank: totalCashAndBank.toFixed(2),
       finance,
+      kpi,
       pendingArrivals: pendingArrivals.map((p) => ({
         id: p.id,
         invoiceNumber: p.invoiceNumber,

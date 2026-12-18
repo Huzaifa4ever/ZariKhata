@@ -75,6 +75,7 @@ export function ProductsPage() {
                 <th className="col-thumb"></th>
                 <th>Product</th>
                 <th>Code</th>
+                <th>Packaging</th>
                 <th>Unit</th>
                 <th>Stock</th>
                 <th>Selling Price</th>
@@ -93,6 +94,7 @@ export function ProductsPage() {
                   </td>
                   <td>{p.name}</td>
                   <td className="cell-muted">{p.sku}</td>
+                  <td>{p.packSize || <span className="cell-muted">-</span>}</td>
                   <td>{p.unit}</td>
                   <td>
                     {Number(p.currentStock ?? 0) > 0 ? (
@@ -124,12 +126,18 @@ export function ProductsPage() {
                         title={p.name}
                         fields={[
                           { key: 'name', label: 'Name', required: true },
+                          {
+                            key: 'packSize',
+                            label: 'Packaging / size',
+                            hint: 'What is in one unit - 800 ml, 1 Liter, 50 kg. Leave blank if it does not apply.',
+                          },
                           { key: 'unit', label: 'Unit', required: true },
                           { key: 'sellingPrice', label: 'Selling price', type: 'number', step: '0.01' },
                           { key: 'minStockThreshold', label: 'Minimum stock', type: 'number', step: '0.01' },
                         ]}
                         initial={{
                           name: p.name,
+                          packSize: p.packSize ?? '',
                           unit: p.unit,
                           sellingPrice: String(p.sellingPrice ?? ''),
                           minStockThreshold: String(p.minStockThreshold ?? ''),
@@ -137,6 +145,7 @@ export function ProductsPage() {
                         onSave={(v) =>
                           api.updateProduct(p.id, {
                             name: v.name,
+                            packSize: v.packSize,
                             unit: v.unit,
                             sellingPrice: Number(v.sellingPrice || 0),
                             minStockThreshold: Number(v.minStockThreshold || 0),
@@ -194,6 +203,7 @@ function CreateProductModal({ onClose, onCreated }: { onClose: () => void; onCre
   const [form, setForm] = useState({
     sku: '',
     name: '',
+    packSize: '',
     unit: '',
     sellingPrice: '',
     minStockThreshold: '',
@@ -211,6 +221,7 @@ function CreateProductModal({ onClose, onCreated }: { onClose: () => void; onCre
       api.createProduct({
         sku: form.sku.trim() || undefined,
         name: form.name,
+        packSize: form.packSize.trim() || undefined,
         unit: form.unit,
         sellingPrice: Number(form.sellingPrice || 0),
         minStockThreshold: Number(form.minStockThreshold || 0),
@@ -252,6 +263,18 @@ function CreateProductModal({ onClose, onCreated }: { onClose: () => void; onCre
           <div className="field">
             <label>Unit (bottle, kg, bag…)</label>
             <input required value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} />
+          </div>
+          <div className="field">
+            <label>Packaging / size</label>
+            <input
+              value={form.packSize}
+              placeholder="e.g. 800 ml, 1 Liter, 50 kg"
+              onChange={(e) => setForm({ ...form, packSize: e.target.value })}
+            />
+            {/* The distinction that keeps stock honest: packaging describes
+                one unit, it is never a quantity. 20 bottles of 800 ml is 20
+                in stock, not 16,000. */}
+            <span className="hint">What is in one {form.unit.trim() || 'unit'}. Optional.</span>
           </div>
           <div className="field">
             <label>Selling price</label>

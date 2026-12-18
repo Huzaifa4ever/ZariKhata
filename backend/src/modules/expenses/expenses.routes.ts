@@ -35,12 +35,13 @@ expenseRouter.post('/categories', async (req, res, next) => {
 
 expenseRouter.get('/', async (req, res, next) => {
   try {
-    const { from, to, categoryId, accountId } = req.query as Record<string, string | undefined>;
+    const { from, to, categoryId, accountId, supplierId } = req.query as Record<string, string | undefined>;
     const expenses = await prisma.expense.findMany({
       where: {
         businessId: req.businessId!,
         ...(categoryId ? { categoryId: Number(categoryId) } : {}),
         ...(accountId ? { accountId: Number(accountId) } : {}),
+        ...(supplierId ? { supplierId: Number(supplierId) } : {}),
         ...(from || to
           ? { expenseDate: { ...(from ? { gte: parseBusinessDate(from) } : {}), ...(to ? { lte: parseBusinessDateEnd(to) } : {}) } }
           : {}),
@@ -49,6 +50,7 @@ expenseRouter.get('/', async (req, res, next) => {
         category: true,
         account: true,
         forUser: { select: { id: true, name: true, role: true } },
+        supplier: { select: { id: true, name: true } },
       },
       orderBy: { expenseDate: 'desc' },
     });
@@ -66,6 +68,11 @@ const createSchema = z.object({
   description: z.string().optional(),
   /// Who the money was spent on. Defaults to whoever is recording it.
   forUserId: z.number().int().optional(),
+  /// The company this cost relates to, when it relates to one. Freight on
+  /// their delivery is about them without being owed to them, so this tags
+  /// the expense for the Company Ledger and changes nothing about the money:
+  /// no supplier ledger entry, no effect on the payable.
+  supplierId: z.number().int().nullish(),
   /// Employee personal spending, recovered from their salary at month end.
   deductFromSalary: z.boolean().optional(),
 });
@@ -103,6 +110,10 @@ expenseRouter.post('/', async (req, res, next) => {
     if (!category) throw AppError.notFound('Expense category not found');
     const account = await prisma.account.findFirst({ where: { id: data.accountId, businessId: req.businessId! } });
     if (!account) throw AppError.notFound('Account not found');
+    if (data.supplierId) {
+      const supplier = await prisma.supplier.findFirst({ where: { id: data.supplierId, businessId: req.businessId! } });
+      if (!supplier) throw AppError.notFound('That company was not found.');
+    }
     const forUser = await resolveForUser(
       req.businessId!,
       req.user!,
@@ -121,6 +132,7 @@ expenseRouter.post('/', async (req, res, next) => {
           description: data.description,
           createdByUserId: req.user!.id,
           forUserId: forUser.id,
+          supplierId: data.supplierId ?? null,
           deductFromSalary: forUser.deductFromSalary,
         },
       });

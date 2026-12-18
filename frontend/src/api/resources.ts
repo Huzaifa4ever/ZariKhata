@@ -3,8 +3,11 @@ import type {
   Account,
   AccountStatement,
   Business,
+  CompanyLedger,
+  CompanySummaryRow,
   DashboardSnapshot,
   Expense,
+  HeadlineFigures,
   ExpenseCategory,
   Farmer,
   Product,
@@ -150,6 +153,46 @@ export const listSupplierPayments = (supplierId?: number) =>
 export const createSupplierPayment = (data: Record<string, unknown>) =>
   apiRequest('/api/supplier-payments', { method: 'POST', body: data });
 
+// --- company ledger ---
+export const listLedgerCompanies = (q?: string) =>
+  apiRequest<CompanySummaryRow[]>('/api/company-ledger/companies', { query: { q } });
+export interface CompanyLedgerFilters {
+  from?: string;
+  to?: string;
+  /** A LedgerRowType, or 'ALL'. */
+  type?: string;
+  /** A DocumentStatus, or 'ALL'. Narrows to purchases in that state. */
+  paymentStatus?: string;
+}
+export interface CompanyPosition {
+  id: number;
+  name: string;
+  outstanding: string;
+  creditBalance: string;
+  unappliedPayments: string;
+}
+/** The four figures alone - for a form that only needs to know about credit. */
+export const getCompanyPosition = (supplierId: number) =>
+  apiRequest<CompanyPosition>(`/api/company-ledger/${supplierId}/position`);
+export const getCompanyLedger = (supplierId: number, filters: CompanyLedgerFilters = {}) =>
+  apiRequest<CompanyLedger>(`/api/company-ledger/${supplierId}`, {
+    query: filters as Record<string, string | undefined>,
+  });
+/** Pay a company. `advance: true` holds the whole amount as credit instead of settling invoices. */
+export const recordCompanyPayment = (supplierId: number, data: Record<string, unknown>) =>
+  apiRequest(`/api/company-ledger/${supplierId}/payments`, { method: 'POST', body: data });
+/** Put money already paid towards an open invoice. Moves no cash. */
+export const applyCompanyCredit = (supplierId: number, data: { purchaseId: number; amount?: number }) =>
+  apiRequest<{ applied: string; creditBalance: string; unappliedPayments: string; outstanding: string }>(
+    `/api/company-ledger/${supplierId}/apply-credit`,
+    { method: 'POST', body: data },
+  );
+/** A correction with no money behind it: a credit note, an agreed write-down. */
+export const recordCompanyAdjustment = (
+  supplierId: number,
+  data: { direction: 'DEBIT' | 'CREDIT'; amount: number; reason: string; adjustmentDate?: string },
+) => apiRequest(`/api/company-ledger/${supplierId}/adjustments`, { method: 'POST', body: data });
+
 // --- expenses ---
 export const listExpenseCategories = () => apiRequest<ExpenseCategory[]>('/api/expenses/categories');
 export const createExpenseCategory = (name: string) =>
@@ -215,8 +258,15 @@ export interface InvoiceLookup {
   kind: 'SALE' | 'PURCHASE';
   invoiceNumber: string; supplierInvoiceNumber?: string; date: string; dueDate: string;
   party: { id: number; kind: 'FARMER' | 'SUPPLIER'; name: string; phone: string; village: string };
-  lines: Array<{ product: string; sku: string; quantity: string; unitPrice: string; discount: string; lineTotal: string }>;
-  subtotal: string; discount: string; total: string; amountPaid: string; balance: string;
+  lines: Array<{
+    product: string; sku: string; quantity: string; unitPrice: string; discount: string; lineTotal: string;
+    /** What is in one unit ("800 ml"). Blank when the product has none. */
+    packSize?: string; unit?: string;
+  }>;
+  subtotal: string; discount: string;
+  /** The percentage behind `discount`, blank when a flat amount was entered. */
+  discountPercent?: string;
+  total: string; amountPaid: string; balance: string;
   status: string; notes: string;
   payments: Array<{ date: string; amount: string; method: string; account: string }>;
 }
@@ -281,6 +331,9 @@ export const adminDelete = (resource: AdminResource, id: number) =>
 
 // --- dashboard ---
 export const getDashboard = () => apiRequest<DashboardSnapshot>('/api/dashboard');
+export type KpiPeriod = 'today' | 'month' | 'year' | 'all';
+export const getDashboardKpis = (params: { period?: KpiPeriod; from?: string; to?: string } = {}) =>
+  apiRequest<HeadlineFigures>('/api/dashboard/kpis', { query: params });
 export interface TrendPoint { date: string; sales: string; expenses: string }
 export const getDashboardTrend = (params: { from: string; to: string; bucket?: 'day' | 'month' }) =>
   apiRequest<{ bucket: 'day' | 'month'; points: TrendPoint[] }>('/api/dashboard/trend', { query: params });

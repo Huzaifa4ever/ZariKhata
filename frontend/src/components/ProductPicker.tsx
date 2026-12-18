@@ -21,7 +21,7 @@ function normalize(value: string): string {
 
 /** Every word typed must appear somewhere, in any order: "500 weed" works too. */
 function matches(product: Product, query: string): boolean {
-  const haystack = normalize(`${product.name} ${product.sku} ${product.brand ?? ''}`);
+  const haystack = normalize(`${product.name} ${product.sku} ${product.brand ?? ''} ${product.packSize ?? ''}`);
   return query
     .split(/\s+/)
     .map(normalize)
@@ -211,7 +211,10 @@ export function ProductPicker({
                 }}
                 onMouseEnter={() => setActive(i)}
               >
-                <span className="combo-option-name">{product.name}</span>
+                <span className="combo-option-name">
+                  {product.name}
+                  {product.packSize && <span className="pack-size">{product.packSize}</span>}
+                </span>
                 <span className={`combo-option-meta${meta.out ? ' out' : ''}`}>{meta.text}</span>
               </button>
             );

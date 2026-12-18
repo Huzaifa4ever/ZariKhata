@@ -88,10 +88,23 @@ async function reconcileSuppliers() {
     const purchaseIds = (await prisma.purchase.findMany({ where: { supplierId: supplier.id }, select: { id: true } })).map((p) => p.id);
     const returns = await prisma.purchaseReturn.aggregate({ where: { purchaseId: { in: purchaseIds } }, _sum: { totalAmount: true } });
     const payments = await prisma.supplierPayment.aggregate({ where: { supplierId: supplier.id }, _sum: { amount: true } });
+    // Credit notes and agreed write-downs move the balance without any money
+    // moving, so they have to be in the independent recomputation too or
+    // every adjusted company would be reported as drifting.
+    const adjustmentsUp = await prisma.supplierAdjustment.aggregate({
+      where: { supplierId: supplier.id, direction: 'DEBIT' },
+      _sum: { amount: true },
+    });
+    const adjustmentsDown = await prisma.supplierAdjustment.aggregate({
+      where: { supplierId: supplier.id, direction: 'CREDIT' },
+      _sum: { amount: true },
+    });
     const independent = new Decimal(supplier.openingBalance.toString())
       .plus(new Decimal(purchases._sum.total?.toString() ?? 0))
       .minus(new Decimal(returns._sum.totalAmount?.toString() ?? 0))
-      .minus(new Decimal(payments._sum.amount?.toString() ?? 0));
+      .minus(new Decimal(payments._sum.amount?.toString() ?? 0))
+      .plus(new Decimal(adjustmentsUp._sum.amount?.toString() ?? 0))
+      .minus(new Decimal(adjustmentsDown._sum.amount?.toString() ?? 0));
     const ledgerDerived = await getSupplierBalance(prisma, supplier.id);
     report(`Supplier #${supplier.id} (${supplier.name}) balance`, independent, ledgerDerived);
   }

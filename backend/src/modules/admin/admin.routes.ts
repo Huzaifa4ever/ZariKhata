@@ -20,6 +20,7 @@ import { runInTransaction } from '../../lib/db';
 import { writeAuditLog } from '../../lib/audit';
 import { AppError } from '../../lib/errors';
 import { parseBusinessDate } from '../../lib/dates';
+import { resolveDiscount } from '../../lib/discount';
 import { recordAccountTransaction } from '../../lib/accountLedger';
 import { recordStockMovement, reverseStockMovements, lockProductRow, getProductStock } from '../../lib/stock';
 import { consumeBatchesFifo } from '../../lib/fifoBatches';
@@ -85,6 +86,8 @@ const expenseUpdateSchema = z.object({
   expenseDate: z.string().optional(),
   description: z.string().optional(),
   forUserId: z.number().int().optional(),
+  /// Null detaches the expense from a company without deleting it.
+  supplierId: z.number().int().nullish(),
   deductFromSalary: z.boolean().optional(),
 });
 
@@ -126,6 +129,7 @@ adminRouter.patch('/expenses/:id', async (req, res, next) => {
           amount: data.amount,
           description: data.description,
           forUserId: data.forUserId,
+          supplierId: data.supplierId === undefined ? undefined : data.supplierId,
           deductFromSalary: data.deductFromSalary,
           expenseDate: data.expenseDate ? parseBusinessDate(data.expenseDate) : undefined,
         },
@@ -243,6 +247,41 @@ adminRouter.delete('/purchases/:id', async (req, res, next) => {
 
 const Decimal = Prisma.Decimal;
 
+/**
+ * Work out an edited invoice's discount from whatever the correction supplied.
+ *
+ * Three cases, in order:
+ *   a percentage was sent      - use it against the new subtotal
+ *   a flat amount was sent     - use that, and forget any old percentage
+ *   neither                    - keep what the invoice already had, which for
+ *                                a percentage invoice means re-deriving the
+ *                                money from the corrected subtotal rather
+ *                                than carrying the stale rupee figure over
+ *
+ * That last case is the one worth being careful about: an invoice entered as
+ * "10% off" and later corrected from 10 bottles to 8 should still be 10% off,
+ * not 10% of what it used to be.
+ */
+function resolveEditedDiscount(
+  subtotal: Prisma.Decimal,
+  data: { discount?: number; discountPercent?: number | null },
+  before: { discount: Prisma.Decimal; discountPercent: Prisma.Decimal | null },
+) {
+  if (data.discountPercent !== undefined && data.discountPercent !== null) {
+    return resolveDiscount(subtotal, { discountPercent: data.discountPercent });
+  }
+  if (data.discount !== undefined) {
+    return resolveDiscount(subtotal, { discount: data.discount });
+  }
+  if (data.discountPercent === null) {
+    return resolveDiscount(subtotal, { discount: Number(before.discount) });
+  }
+  if (before.discountPercent !== null) {
+    return resolveDiscount(subtotal, { discountPercent: Number(before.discountPercent) });
+  }
+  return resolveDiscount(subtotal, { discount: Number(before.discount) });
+}
+
 const saleItemSchema = z.object({
   productId: z.number().int(),
   quantity: z.number().positive(),
@@ -255,6 +294,7 @@ const saleUpdateSchema = z.object({
   invoiceDate: z.string().optional(),
   dueDate: z.string().nullish(),
   discount: z.number().min(0).optional(),
+  discountPercent: z.number().min(0).max(100).nullish(),
   notes: z.string().optional(),
   items: z.array(saleItemSchema).min(1),
 });
@@ -299,7 +339,10 @@ adminRouter.patch('/sales/:id', async (req, res, next) => {
         lineTotal: new Decimal(item.quantity).times(item.unitPrice).minus(item.discount ?? 0),
       }));
       const subtotal = lines.reduce((sum, i) => sum.plus(i.lineTotal), new Decimal(0));
-      const invoiceDiscount = new Decimal(data.discount ?? before.discount.toString());
+      // A percentage re-applies itself to the corrected subtotal, which is the
+      // whole point of having recorded one: fix a quantity and the 10% follows.
+      // An invoice whose discount was a flat figure keeps that figure.
+      const { amount: invoiceDiscount, percent: discountPercent } = resolveEditedDiscount(subtotal, data, before);
       const total = subtotal.minus(invoiceDiscount);
       if (total.lt(0)) throw AppError.badRequest('Total cannot be negative');
 
@@ -355,6 +398,7 @@ adminRouter.patch('/sales/:id', async (req, res, next) => {
           dueDate: data.dueDate === undefined ? undefined : data.dueDate ? parseBusinessDate(data.dueDate) : null,
           subtotal: subtotal.toString(),
           discount: invoiceDiscount.toString(),
+          discountPercent: discountPercent ? discountPercent.toString() : null,
           total: total.toString(),
           amountPaid: alreadyPaid.toString(),
           balance: total.minus(alreadyPaid).toString(),
@@ -412,6 +456,7 @@ const purchaseUpdateSchema = z.object({
   dueDate: z.string().nullish(),
   supplierInvoiceNumber: z.string().optional(),
   discount: z.number().min(0).optional(),
+  discountPercent: z.number().min(0).max(100).nullish(),
   notes: z.string().optional(),
   items: z.array(purchaseItemSchema).min(1),
 });
@@ -465,7 +510,7 @@ adminRouter.patch('/purchases/:id', async (req, res, next) => {
         lineTotal: new Decimal(item.quantity).times(item.unitCost).minus(item.discount ?? 0),
       }));
       const subtotal = lines.reduce((sum, i) => sum.plus(i.lineTotal), new Decimal(0));
-      const invoiceDiscount = new Decimal(data.discount ?? before.discount.toString());
+      const { amount: invoiceDiscount, percent: discountPercent } = resolveEditedDiscount(subtotal, data, before);
       const total = subtotal.minus(invoiceDiscount);
       if (total.lt(0)) throw AppError.badRequest('Total cannot be negative');
 
@@ -535,6 +580,7 @@ adminRouter.patch('/purchases/:id', async (req, res, next) => {
           supplierInvoiceNumber: data.supplierInvoiceNumber,
           subtotal: subtotal.toString(),
           discount: invoiceDiscount.toString(),
+          discountPercent: discountPercent ? discountPercent.toString() : null,
           total: total.toString(),
           amountPaid: alreadyPaid.toString(),
           balance: total.minus(alreadyPaid).toString(),

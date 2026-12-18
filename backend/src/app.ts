@@ -22,6 +22,7 @@ import { saleRouter } from './modules/sales/sales.routes';
 import { saleReturnRouter } from './modules/sales/saleReturns.routes';
 import { farmerPaymentRouter } from './modules/payments/farmerPayments.routes';
 import { supplierPaymentRouter } from './modules/payments/supplierPayments.routes';
+import { companyLedgerRouter } from './modules/companyLedger/companyLedger.routes';
 import { expenseRouter } from './modules/expenses/expenses.routes';
 import { accountRouter } from './modules/accounts/accounts.routes';
 import { taskRouter } from './modules/tasks/tasks.routes';
@@ -98,6 +99,7 @@ export function createApp() {
   app.use('/api/sale-returns', saleReturnRouter);
   app.use('/api/farmer-payments', farmerPaymentRouter);
   app.use('/api/supplier-payments', supplierPaymentRouter);
+  app.use('/api/company-ledger', companyLedgerRouter);
   app.use('/api/expenses', expenseRouter);
   app.use('/api/accounts', accountRouter);
   app.use('/api/tasks', taskRouter);

@@ -135,7 +135,18 @@ reportRouter.get('/supplier-payables', async (req, res, next) => {
       suppliers.map(async (s) => ({ id: s.id, name: s.name, phone: s.phone, balance: (await getSupplierBalance(prisma, s.id)).toFixed(2) })),
     );
     const outstanding = withBalance.filter((s) => new Decimal(s.balance).gt(0));
-    maybeCsv(req, res, outstanding, { count: outstanding.length, suppliers: outstanding });
+    // A company sitting in credit is the other half of this picture and used
+    // to be invisible here: the report listed only who we owe, so money we
+    // had already sent and not yet used appeared nowhere at all.
+    const inCredit = withBalance
+      .filter((s) => new Decimal(s.balance).lt(0))
+      .map((s) => ({ ...s, credit: new Decimal(s.balance).negated().toFixed(2) }));
+    maybeCsv(req, res, outstanding, {
+      count: outstanding.length,
+      suppliers: outstanding,
+      inCredit,
+      totalCredit: inCredit.reduce((sum, s) => sum.plus(s.credit), new Decimal(0)).toFixed(2),
+    });
   } catch (err) {
     next(err);
   }
@@ -277,6 +288,7 @@ reportRouter.get('/farmer-statement/:farmerId', async (req, res, next) => {
           product: i.product?.name ?? 'Product',
           sku: i.product?.sku ?? '',
           unit: i.product?.unit ?? '',
+          packSize: i.product?.packSize ?? '',
           quantity: i.quantity.toString(),
           unitPrice: i.unitPrice.toString(),
           discount: i.discount.toString(),
@@ -409,6 +421,7 @@ reportRouter.get('/supplier-statement/:supplierId', async (req, res, next) => {
           product: i.product?.name ?? 'Product',
           sku: i.product?.sku ?? '',
           unit: i.product?.unit ?? '',
+          packSize: i.product?.packSize ?? '',
           quantity: i.quantity.toString(),
           unitPrice: i.unitCost.toString(),
           discount: i.discount.toString(),
@@ -480,6 +493,10 @@ reportRouter.get('/invoice/:invoiceNumber', async (req, res, next) => {
         lines: sale.items.map((i) => ({
           product: i.product.name,
           sku: i.product.sku,
+          // What is in one unit ("800 ml"), printed next to the product so
+          // the invoice reads "20 bottles of 800 ml" rather than a bare 20.
+          packSize: i.product.packSize ?? '',
+          unit: i.product.unit,
           quantity: i.quantity.toString(),
           unitPrice: i.unitPrice.toString(),
           discount: i.discount.toString(),
@@ -487,6 +504,7 @@ reportRouter.get('/invoice/:invoiceNumber', async (req, res, next) => {
         })),
         subtotal: sale.subtotal.toString(),
         discount: sale.discount.toString(),
+        discountPercent: sale.discountPercent ? sale.discountPercent.toString() : '',
         total: sale.total.toString(),
         amountPaid: sale.amountPaid.toString(),
         balance: sale.balance.toString(),
@@ -522,6 +540,8 @@ reportRouter.get('/invoice/:invoiceNumber', async (req, res, next) => {
       lines: purchase.items.map((i) => ({
         product: i.product.name,
         sku: i.product.sku,
+        packSize: i.product.packSize ?? '',
+        unit: i.product.unit,
         quantity: i.quantity.toString(),
         unitPrice: i.unitCost.toString(),
         discount: i.discount.toString(),
@@ -529,6 +549,7 @@ reportRouter.get('/invoice/:invoiceNumber', async (req, res, next) => {
       })),
       subtotal: purchase.subtotal.toString(),
       discount: purchase.discount.toString(),
+      discountPercent: purchase.discountPercent ? purchase.discountPercent.toString() : '',
       total: purchase.total.toString(),
       amountPaid: purchase.amountPaid.toString(),
       balance: purchase.balance.toString(),
@@ -613,7 +634,14 @@ reportRouter.get('/expenses', async (req, res, next) => {
 reportRouter.get('/stock', async (req, res, next) => {
   try {
     const products = await listProducts(req.businessId!, { activeOnly: true });
-    const rows = products.map((p) => ({ sku: p.sku, name: p.name, unit: p.unit, currentStock: p.currentStock, sellingPrice: p.sellingPrice.toString() }));
+    const rows = products.map((p) => ({
+      sku: p.sku,
+      name: p.name,
+      packSize: p.packSize ?? '',
+      unit: p.unit,
+      currentStock: p.currentStock,
+      sellingPrice: p.sellingPrice.toString(),
+    }));
     maybeCsv(req, res, rows, { count: products.length, products });
   } catch (err) {
     next(err);
@@ -623,7 +651,13 @@ reportRouter.get('/stock', async (req, res, next) => {
 reportRouter.get('/low-stock', async (req, res, next) => {
   try {
     const products = await listProducts(req.businessId!, { activeOnly: true, lowStock: true });
-    const rows = products.map((p) => ({ sku: p.sku, name: p.name, currentStock: p.currentStock, minStockThreshold: p.minStockThreshold.toString() }));
+    const rows = products.map((p) => ({
+      sku: p.sku,
+      name: p.name,
+      packSize: p.packSize ?? '',
+      currentStock: p.currentStock,
+      minStockThreshold: p.minStockThreshold.toString(),
+    }));
     maybeCsv(req, res, rows, { count: products.length, products });
   } catch (err) {
     next(err);
@@ -636,8 +670,8 @@ reportRouter.get('/expiry', async (req, res, next) => {
     const expiring = await listProducts(req.businessId!, { activeOnly: true, expiringSoon: true, expiringSoonDays: days });
     const expired = await listProducts(req.businessId!, { activeOnly: true, expired: true });
     const rows = [
-      ...expired.map((p: any) => ({ sku: p.sku, name: p.name, currentStock: p.currentStock, state: 'Expired' })),
-      ...expiring.map((p: any) => ({ sku: p.sku, name: p.name, currentStock: p.currentStock, state: `Within ${days} days` })),
+      ...expired.map((p: any) => ({ sku: p.sku, name: p.name, packSize: p.packSize ?? '', currentStock: p.currentStock, state: 'Expired' })),
+      ...expiring.map((p: any) => ({ sku: p.sku, name: p.name, packSize: p.packSize ?? '', currentStock: p.currentStock, state: `Within ${days} days` })),
     ];
     res.json({ expiringSoonDays: days, expiringSoon: expiring, expired, rows });
   } catch (err) {
@@ -652,14 +686,31 @@ reportRouter.get('/stock-valuation', async (req, res, next) => {
       where: { product: { businessId }, quantityRemaining: { gt: 0 } },
       include: { product: true },
     });
-    const byProduct = new Map<number, { name: string; sku: string; quantity: Prisma.Decimal; value: Prisma.Decimal }>();
+    const byProduct = new Map<
+      number,
+      { name: string; sku: string; packSize: string; quantity: Prisma.Decimal; value: Prisma.Decimal }
+    >();
     for (const b of batches) {
-      const entry = byProduct.get(b.productId) ?? { name: b.product.name, sku: b.product.sku, quantity: new Decimal(0), value: new Decimal(0) };
+      const entry =
+        byProduct.get(b.productId) ??
+        {
+          name: b.product.name,
+          sku: b.product.sku,
+          packSize: b.product.packSize ?? '',
+          quantity: new Decimal(0),
+          value: new Decimal(0),
+        };
       entry.quantity = entry.quantity.plus(b.quantityRemaining.toString());
       entry.value = entry.value.plus(new Decimal(b.quantityRemaining.toString()).times(b.purchaseCost.toString()));
       byProduct.set(b.productId, entry);
     }
-    const rows = [...byProduct.values()].map((v) => ({ sku: v.sku, name: v.name, quantity: v.quantity.toFixed(3), value: v.value.toFixed(2) }));
+    const rows = [...byProduct.values()].map((v) => ({
+      sku: v.sku,
+      name: v.name,
+      packSize: v.packSize,
+      quantity: v.quantity.toFixed(3),
+      value: v.value.toFixed(2),
+    }));
     const total = await analytics.getStockValuation(businessId);
     res.json({
       method: 'Sum of (quantityRemaining × purchaseCost) per batch, i.e. actual landed cost, not a simple average.',

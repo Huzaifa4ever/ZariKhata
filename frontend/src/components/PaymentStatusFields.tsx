@@ -24,6 +24,7 @@ export function PaymentStatusFields({
   accounts,
   partyLabel,
   direction = 'in',
+  allowOverpay = false,
 }: {
   total: number;
   status: PayStatus;
@@ -37,6 +38,15 @@ export function PaymentStatusFields({
   partyLabel: string;
   /** 'in' on a sale (money arrives), 'out' on a purchase (money leaves). */
   direction?: 'in' | 'out';
+  /**
+   * Let the amount exceed the invoice total.
+   *
+   * Set on a purchase, where paying a company more than this one invoice
+   * comes to is routine and the excess becomes credit on their ledger. Left
+   * off for a sale, where a farmer handing over too much is handled on their
+   * own account rather than by inflating the invoice.
+   */
+  allowOverpay?: boolean;
 }) {
   const paidNow = status === 'PAID' ? total : status === 'PARTIAL' ? Number(amount || 0) : 0;
   const remaining = Math.max(0, total - paidNow);
@@ -75,7 +85,7 @@ export function PaymentStatusFields({
               type="number"
               min="0"
               step="0.01"
-              max={total || undefined}
+              max={allowOverpay ? undefined : total || undefined}
               value={status === 'PAID' ? total.toFixed(2) : amount}
               disabled={status === 'PAID'}
               onChange={(e) => onAmountChange(e.target.value)}
@@ -120,7 +130,7 @@ export function PaymentStatusFields({
         </div>
       </div>
 
-      {overpaid && (
+      {overpaid && !allowOverpay && (
         <p className="muted-3" style={{ fontSize: 12, marginTop: 6 }}>
           That is more than the invoice total - it will be capped at {formatMoney(total)}.
         </p>

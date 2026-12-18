@@ -155,6 +155,40 @@ export async function getTotalSupplierPayables(businessId: number) {
   return openingSum.plus(debit).minus(credit);
 }
 
+/**
+ * Cash in hand: the money actually in the drawer.
+ *
+ * Deliberately only CASH accounts. "Cash and bank" answers a different
+ * question from "what can I pay this man with right now", and the dashboard
+ * was previously showing the combined figure under a heading that read like
+ * the first one. Bank is returned alongside rather than folded in.
+ */
+export async function getCashInHand(businessId: number) {
+  const accounts = await prisma.account.findMany({
+    where: { businessId, isActive: true, type: 'CASH' },
+    select: { id: true },
+  });
+  const { getAccountBalance } = await import('./accountLedger');
+  let total = new Decimal(0);
+  for (const account of accounts) {
+    total = total.plus(await getAccountBalance(prisma, account.id));
+  }
+  return total;
+}
+
+export async function getBankBalance(businessId: number) {
+  const accounts = await prisma.account.findMany({
+    where: { businessId, isActive: true, type: 'BANK' },
+    select: { id: true },
+  });
+  const { getAccountBalance } = await import('./accountLedger');
+  let total = new Decimal(0);
+  for (const account of accounts) {
+    total = total.plus(await getAccountBalance(prisma, account.id));
+  }
+  return total;
+}
+
 export async function getTotalCashAndBank(businessId: number) {
   const accounts = await prisma.account.findMany({ where: { businessId, isActive: true } });
   let total = new Decimal(0);

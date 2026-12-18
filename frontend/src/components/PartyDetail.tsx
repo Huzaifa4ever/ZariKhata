@@ -135,7 +135,7 @@ export function PartyDetail({ party, onClose }: { party: PartyRef; onClose: () =
           rows.push({
             _row: idx === lines.length - 1 ? 'item close' : 'item',
             date: '',
-            details: l.product,
+            details: l.packSize ? `${l.product} (${l.packSize})` : l.product,
             qty: `${l.quantity} ${l.unit}`.trim(),
             rate: Number(l.unitPrice).toFixed(2),
             amount: Number(l.lineTotal).toFixed(2),
@@ -626,6 +626,7 @@ function InvoiceLines({ rows, isFarmer }: { rows: any[]; isFarmer: boolean }) {
                   <thead>
                     <tr>
                       <th>Product</th>
+                      <th>Packing</th>
                       <th className="text-right">Qty</th>
                       <th className="text-right">{isFarmer ? 'Price each' : 'Cost each'}</th>
                       <th className="text-right">Line total</th>
@@ -638,6 +639,7 @@ function InvoiceLines({ rows, isFarmer }: { rows: any[]; isFarmer: boolean }) {
                           {l.product}
                           {l.sku && <div className="cell-muted" style={{ fontSize: 11.5 }}>{l.sku}</div>}
                         </td>
+                        <td className="cell-muted">{l.packSize || '-'}</td>
                         <td className="text-right">
                           {l.quantity} {l.unit}
                         </td>

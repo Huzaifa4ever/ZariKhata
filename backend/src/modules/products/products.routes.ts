@@ -53,6 +53,8 @@ const createSchema = z.object({
   categoryId: z.number().int().optional(),
   brand: z.string().optional(),
   unit: z.string().min(1),
+  // "800 ml", "50 kg" - what is in one unit, not how many units.
+  packSize: z.string().max(60).optional(),
   sellingPrice: z.number().min(0),
   minStockThreshold: z.number().min(0).optional(),
   preferredSupplierId: z.number().int().optional(),
@@ -79,6 +81,7 @@ const updateSchema = z.object({
   categoryId: z.number().int().nullable().optional(),
   brand: z.string().optional(),
   unit: z.string().min(1).optional(),
+  packSize: z.string().max(60).nullable().optional(),
   sellingPrice: z.number().min(0).optional(),
   minStockThreshold: z.number().min(0).optional(),
   preferredSupplierId: z.number().int().nullable().optional(),

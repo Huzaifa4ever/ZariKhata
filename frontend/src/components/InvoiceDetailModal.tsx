@@ -53,6 +53,15 @@ export function InvoiceDetailModal({ invoiceNumber, onClose }: { invoiceNumber: 
               <div className="label">Balance</div>
               <div className="value">{formatMoney(data.balance)}</div>
             </div>
+            {Number(data.discount) > 0 && (
+              <div className="stat-card">
+                <div className="label">Discount</div>
+                <div className="value">{formatMoney(data.discount)}</div>
+                {Number(data.discountPercent) > 0 && (
+                  <div className="hint">{Number(data.discountPercent)}% off {formatMoney(data.subtotal)}</div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
@@ -60,6 +69,7 @@ export function InvoiceDetailModal({ invoiceNumber, onClose }: { invoiceNumber: 
               <thead>
                 <tr>
                   <th>Product</th>
+                  <th>Packing</th>
                   <th className="text-right">Qty</th>
                   <th className="text-right">Price</th>
                   <th className="text-right">Amount</th>
@@ -72,7 +82,10 @@ export function InvoiceDetailModal({ invoiceNumber, onClose }: { invoiceNumber: 
                       {l.product}
                       <div className="cell-muted" style={{ fontSize: 11.5 }}>{l.sku}</div>
                     </td>
-                    <td className="text-right">{l.quantity}</td>
+                    <td className="cell-muted">{l.packSize || '-'}</td>
+                    <td className="text-right">
+                      {l.quantity} {l.unit ?? ''}
+                    </td>
                     <td className="text-right">{formatMoney(l.unitPrice)}</td>
                     <td className="text-right">{formatMoney(l.lineTotal)}</td>
                   </tr>

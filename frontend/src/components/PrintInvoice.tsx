@@ -26,8 +26,10 @@ export function printInvoiceReceipt(inv: InvoiceLookup, width: ReceiptWidth = '8
   const rows = inv.lines
     .map(
       (l) => `<tr>
-        <td colspan="2"><div class="item-name">${esc(l.product)}</div>
-          <div class="small">${l.quantity} x ${rs(l.unitPrice)}</div></td>
+        <td colspan="2"><div class="item-name">${esc(l.product)}${
+          l.packSize ? ` (${esc(l.packSize)})` : ''
+        }</div>
+          <div class="small">${l.quantity}${l.unit ? ` ${esc(l.unit)}` : ''} x ${rs(l.unitPrice)}</div></td>
         <td class="r">${rs(l.lineTotal)}</td>
       </tr>`,
     )
@@ -46,7 +48,11 @@ export function printInvoiceReceipt(inv: InvoiceLookup, width: ReceiptWidth = '8
     `<table><thead><tr><th colspan="2">Item</th><th class="r">Amount</th></tr></thead><tbody>${rows}</tbody></table>`,
     '<div class="rule-solid"></div>',
     `<div class="tot"><span>Sub-total</span><span>${rs(inv.subtotal)}</span></div>`,
-    Number(inv.discount) > 0 ? `<div class="tot"><span>Discount</span><span>- ${rs(inv.discount)}</span></div>` : '',
+    Number(inv.discount) > 0
+      ? `<div class="tot"><span>Discount${
+          Number(inv.discountPercent) > 0 ? ` (${Number(inv.discountPercent)}%)` : ''
+        }</span><span>- ${rs(inv.discount)}</span></div>`
+      : '',
     '<div class="rule-solid"></div>',
     `<div class="tot grand"><span>TOTAL</span><span>Rs ${rs(inv.total)}</span></div>`,
     Number(inv.amountPaid) > 0 ? `<div class="tot"><span>Paid</span><span>${rs(inv.amountPaid)}</span></div>` : '',
@@ -70,7 +76,8 @@ export function printInvoiceA4(inv: InvoiceLookup) {
       (l, i) => `<tr>
         <td class="center">${i + 1}</td>
         <td>${esc(l.product)}<div class="muted" style="font-size:7.6pt">${esc(l.sku)}</div></td>
-        <td class="right">${l.quantity}</td>
+        <td class="center">${l.packSize ? esc(l.packSize) : '-'}</td>
+        <td class="right">${l.quantity}${l.unit ? ` ${esc(l.unit)}` : ''}</td>
         <td class="right">${rs(l.unitPrice)}</td>
         <td class="right">${rs(l.lineTotal)}</td>
       </tr>`,
@@ -113,13 +120,20 @@ export function printInvoiceA4(inv: InvoiceLookup) {
     `<table style="margin-top:12px">
        <thead><tr>
          <th class="center" style="width:8mm">#</th><th>Item</th>
-         <th class="right" style="width:20mm">Qty</th>
+         <th class="center" style="width:22mm">Packing</th>
+         <th class="right" style="width:22mm">Qty</th>
          <th class="right" style="width:26mm">${isSale ? 'Price' : 'Cost'}</th>
          <th class="right" style="width:30mm">Amount</th>
        </tr></thead><tbody>${rows}</tbody></table>`,
     `<div class="totals">
        <div class="row"><span>Sub-total</span><span class="n">${rs(inv.subtotal)}</span></div>
-       ${Number(inv.discount) > 0 ? `<div class="row"><span>Discount</span><span class="n">- ${rs(inv.discount)}</span></div>` : ''}
+       ${
+         Number(inv.discount) > 0
+           ? `<div class="row"><span>Discount${
+               Number(inv.discountPercent) > 0 ? ` (${Number(inv.discountPercent)}%)` : ''
+             }</span><span class="n">- ${rs(inv.discount)}</span></div>`
+           : ''
+       }
        <div class="row grand"><span>Total</span><span class="n">Rs ${rs(inv.total)}</span></div>
        <div class="row"><span>Paid</span><span class="n">${rs(inv.amountPaid)}</span></div>
        <div class="row"><span><b>Balance</b></span><span class="n"><b>Rs ${rs(inv.balance)}</b></span></div>
