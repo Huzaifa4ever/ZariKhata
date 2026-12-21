@@ -287,6 +287,7 @@ const saleItemSchema = z.object({
   quantity: z.number().positive(),
   unitPrice: z.number().min(0),
   discount: z.number().min(0).optional(),
+  discountPercent: z.number().min(0).max(100).optional(),
 });
 
 const saleUpdateSchema = z.object({
@@ -334,10 +335,13 @@ adminRouter.patch('/sales/:id', async (req, res, next) => {
         : null;
       if (farmerId && !farmer) throw AppError.notFound('Farmer not found');
 
-      const lines = data.items.map((item) => ({
-        ...item,
-        lineTotal: new Decimal(item.quantity).times(item.unitPrice).minus(item.discount ?? 0),
-      }));
+      const lines = data.items.map((item) => {
+        // Same rule as creating a sale: a line's discount is worked out
+        // against that line's own gross, never against the invoice.
+        const gross = new Decimal(item.quantity).times(item.unitPrice);
+        const { amount, percent } = resolveDiscount(gross, item);
+        return { ...item, lineDiscount: amount, linePercent: percent, lineTotal: gross.minus(amount) };
+      });
       const subtotal = lines.reduce((sum, i) => sum.plus(i.lineTotal), new Decimal(0));
       // A percentage re-applies itself to the corrected subtotal, which is the
       // whole point of having recorded one: fix a quantity and the 10% follows.
@@ -383,7 +387,8 @@ adminRouter.patch('/sales/:id', async (req, res, next) => {
             quantity: item.quantity,
             unitPrice: item.unitPrice,
             unitCost: weightedUnitCost.toString(),
-            discount: item.discount ?? 0,
+            discount: item.lineDiscount.toString(),
+            discountPercent: item.linePercent ? item.linePercent.toString() : null,
             lineTotal: item.lineTotal.toString(),
           },
         });

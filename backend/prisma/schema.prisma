@@ -522,6 +522,15 @@ model SaleItem {
   unitPrice Decimal       @db.Decimal(12, 2)
   unitCost  Decimal       @db.Decimal(12, 2) // snapshot of cost at sale time, for COGS
   discount  Decimal       @default(0) @db.Decimal(12, 2)
+  /// The percentage that produced `discount` on this line.
+  ///
+  /// A discount on a sale is something given to the customer on a particular
+  /// product - "ten percent off the Aegis" - so it is entered per line and
+  /// not against the invoice as a whole. As everywhere else, `discount` is
+  /// the money the books are built from and this only records how it was
+  /// arrived at, so the invoice can print "10%". Null on older lines, and on
+  /// any line corrected to a flat figure.
+  discountPercent Decimal? @db.Decimal(6, 3)
   lineTotal Decimal       @db.Decimal(14, 2)
   createdAt DateTime      @default(now())
 

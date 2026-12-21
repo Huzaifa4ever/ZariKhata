@@ -260,6 +260,8 @@ export interface InvoiceLookup {
   party: { id: number; kind: 'FARMER' | 'SUPPLIER'; name: string; phone: string; village: string };
   lines: Array<{
     product: string; sku: string; quantity: string; unitPrice: string; discount: string; lineTotal: string;
+    /** The percentage behind this line's `discount`. Blank for a flat figure or none. */
+    discountPercent?: string;
     /** What is in one unit ("800 ml"). Blank when the product has none. */
     packSize?: string; unit?: string;
   }>;

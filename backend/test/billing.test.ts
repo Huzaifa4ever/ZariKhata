@@ -233,6 +233,217 @@ describe('percentage discounts', () => {
   });
 });
 
+/**
+ * A sale's discount is given per product line, not against the bill.
+ *
+ * "Ten percent off the Aegis" is what actually gets said at the counter, so
+ * the percentage belongs to the line that was discounted and must not bleed
+ * into the other lines on the same invoice.
+ */
+describe('per-line sale discounts', () => {
+  let ctx: TestContext;
+  let auth: string;
+
+  beforeAll(async () => {
+    ctx = await getTestContext();
+    auth = `Bearer ${ctx.token}`;
+  });
+
+  async function stocked(price: number, quantity = 1000) {
+    const res = await request(app)
+      .post('/api/products')
+      .set('Authorization', auth)
+      .send({
+        name: `Line ${uniqueSuffix()}`,
+        unit: 'bottle',
+        sellingPrice: price,
+        openingStock: quantity,
+        openingStockCost: price / 2,
+      });
+    return res.body;
+  }
+
+  async function farmer() {
+    const res = await request(app)
+      .post('/api/farmers')
+      .set('Authorization', auth)
+      .send({ name: `Farmer ${uniqueSuffix()}` });
+    return res.body;
+  }
+
+  it('takes the percentage off that line and makes it the invoice total', async () => {
+    const product = await stocked(1000);
+    const buyer = await farmer();
+
+    const sale = await request(app)
+      .post('/api/sales')
+      .set('Authorization', auth)
+      .send({
+        farmerId: buyer.id,
+        invoiceDate: new Date().toISOString(),
+        items: [{ productId: product.id, quantity: 10, unitPrice: 1000, discountPercent: 10 }],
+      });
+
+    expect(sale.status).toBe(201);
+    const line = sale.body.items[0];
+    expect(Number(line.discount)).toBe(1000);
+    expect(Number(line.discountPercent)).toBe(10);
+    expect(Number(line.lineTotal)).toBe(9000);
+    expect(Number(sale.body.subtotal)).toBe(9000);
+    expect(Number(sale.body.total)).toBe(9000);
+    // No invoice-level discount is involved at all any more.
+    expect(Number(sale.body.discount)).toBe(0);
+    expect(sale.body.discountPercent).toBeNull();
+  });
+
+  it('discounts only the line it was given on', async () => {
+    const cheap = await stocked(100);
+    const dear = await stocked(500);
+    const buyer = await farmer();
+
+    const sale = await request(app)
+      .post('/api/sales')
+      .set('Authorization', auth)
+      .send({
+        farmerId: buyer.id,
+        invoiceDate: new Date().toISOString(),
+        items: [
+          { productId: cheap.id, quantity: 10, unitPrice: 100, discountPercent: 50 },
+          { productId: dear.id, quantity: 2, unitPrice: 500 },
+        ],
+      });
+
+    const byProduct = new Map(sale.body.items.map((i: any) => [i.productId, i]));
+    // 1,000 less 50% = 500
+    expect(Number((byProduct.get(cheap.id) as any).lineTotal)).toBe(500);
+    // 1,000 untouched - the other line's discount must not reach it
+    expect(Number((byProduct.get(dear.id) as any).lineTotal)).toBe(1000);
+    expect(Number((byProduct.get(dear.id) as any).discount)).toBe(0);
+    expect(Number(sale.body.total)).toBe(1500);
+  });
+
+  it('rounds a decimal percentage to the paisa, per line', async () => {
+    const product = await stocked(999);
+    const buyer = await farmer();
+
+    const sale = await request(app)
+      .post('/api/sales')
+      .set('Authorization', auth)
+      .send({
+        farmerId: buyer.id,
+        invoiceDate: new Date().toISOString(),
+        items: [{ productId: product.id, quantity: 7, unitPrice: 999, discountPercent: 2.5 }],
+      });
+
+    // 6,993 x 2.5% = 174.825 -> 174.83
+    expect(Number(sale.body.items[0].discount)).toBe(174.83);
+    expect(Number(sale.body.total)).toBe(6818.17);
+  });
+
+  it('charges the farmer the discounted total', async () => {
+    const product = await stocked(1000);
+    const buyer = await farmer();
+
+    await request(app)
+      .post('/api/sales')
+      .set('Authorization', auth)
+      .send({
+        farmerId: buyer.id,
+        invoiceDate: new Date().toISOString(),
+        items: [{ productId: product.id, quantity: 10, unitPrice: 1000, discountPercent: 10 }],
+      });
+
+    const state = await request(app).get(`/api/farmers/${buyer.id}`).set('Authorization', auth);
+    expect(Number(state.body.outstandingBalance)).toBe(9000);
+  });
+
+  it('refuses a line discount over 100%', async () => {
+    const product = await stocked(1000);
+    const buyer = await farmer();
+
+    const res = await request(app)
+      .post('/api/sales')
+      .set('Authorization', auth)
+      .send({
+        farmerId: buyer.id,
+        invoiceDate: new Date().toISOString(),
+        items: [{ productId: product.id, quantity: 10, unitPrice: 1000, discountPercent: 140 }],
+      });
+
+    expect(res.status).toBe(400);
+  });
+
+  it('carries the line percentage into the invoice lookup, for printing', async () => {
+    const product = await stocked(1000);
+    const buyer = await farmer();
+
+    const sale = await request(app)
+      .post('/api/sales')
+      .set('Authorization', auth)
+      .send({
+        farmerId: buyer.id,
+        invoiceDate: new Date().toISOString(),
+        items: [{ productId: product.id, quantity: 4, unitPrice: 1000, discountPercent: 25 }],
+      });
+
+    const lookup = await request(app)
+      .get(`/api/reports/invoice/${encodeURIComponent(sale.body.invoiceNumber)}`)
+      .set('Authorization', auth);
+
+    expect(Number(lookup.body.lines[0].discountPercent)).toBe(25);
+    expect(Number(lookup.body.lines[0].discount)).toBe(1000);
+    expect(Number(lookup.body.lines[0].lineTotal)).toBe(3000);
+  });
+
+  it('re-derives a line percentage when the quantity is corrected', async () => {
+    const product = await stocked(1000);
+    const buyer = await farmer();
+
+    const sale = await request(app)
+      .post('/api/sales')
+      .set('Authorization', auth)
+      .send({
+        farmerId: buyer.id,
+        invoiceDate: new Date().toISOString(),
+        items: [{ productId: product.id, quantity: 10, unitPrice: 1000, discountPercent: 10 }],
+      });
+
+    const edited = await request(app)
+      .patch(`/api/admin/sales/${sale.body.id}`)
+      .set('Authorization', auth)
+      .send({ items: [{ productId: product.id, quantity: 8, unitPrice: 1000, discountPercent: 10 }] });
+
+    expect(edited.status).toBe(200);
+    // 10% of 8,000, not of the old 10,000.
+    expect(Number(edited.body.subtotal)).toBe(7200);
+    expect(Number(edited.body.total)).toBe(7200);
+
+    // The edit response carries the invoice, not its lines, so read the line back.
+    const after = await request(app).get(`/api/sales/${sale.body.id}`).set('Authorization', auth);
+    expect(Number(after.body.items[0].discount)).toBe(800);
+    expect(Number(after.body.items[0].discountPercent)).toBe(10);
+    expect(Number(after.body.items[0].lineTotal)).toBe(7200);
+  });
+
+  it('a line with no discount is billed in full', async () => {
+    const product = await stocked(1000);
+    const buyer = await farmer();
+
+    const sale = await request(app)
+      .post('/api/sales')
+      .set('Authorization', auth)
+      .send({
+        farmerId: buyer.id,
+        invoiceDate: new Date().toISOString(),
+        items: [{ productId: product.id, quantity: 3, unitPrice: 1000 }],
+      });
+
+    expect(Number(sale.body.items[0].discount)).toBe(0);
+    expect(sale.body.items[0].discountPercent).toBeNull();
+    expect(Number(sale.body.total)).toBe(3000);
+  });
+});
+
 describe('product packaging', () => {
   let ctx: TestContext;
   let auth: string;

@@ -72,6 +72,7 @@ export function InvoiceDetailModal({ invoiceNumber, onClose }: { invoiceNumber: 
                   <th>Packing</th>
                   <th className="text-right">Qty</th>
                   <th className="text-right">Price</th>
+                  <th className="text-right">Discount</th>
                   <th className="text-right">Amount</th>
                 </tr>
               </thead>
@@ -86,7 +87,18 @@ export function InvoiceDetailModal({ invoiceNumber, onClose }: { invoiceNumber: 
                     <td className="text-right">
                       {l.quantity} {l.unit ?? ''}
                     </td>
-                    <td className="text-right">{formatMoney(l.unitPrice)}</td>
+                    <td className="text-right">
+                      {Number(l.discount) > 0 ? (
+                        <>
+                          {Number(l.discountPercent) > 0 && (
+                            <span className="cell-muted">{Number(l.discountPercent)}% </span>
+                          )}
+                          -{formatMoney(l.discount)}
+                        </>
+                      ) : (
+                        <span className="cell-muted">-</span>
+                      )}
+                    </td>
                     <td className="text-right">{formatMoney(l.lineTotal)}</td>
                   </tr>
                 ))}

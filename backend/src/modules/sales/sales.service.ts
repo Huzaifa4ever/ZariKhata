@@ -17,7 +17,14 @@ export interface SaleItemInput {
   productId: number;
   quantity: number;
   unitPrice: number;
+  /** A flat figure off this line. Kept for corrections and older callers. */
   discount?: number;
+  /**
+   * A percentage off this line, which is how a counter discount is actually
+   * agreed - "ten percent off the Aegis". Wins over `discount` when both
+   * arrive; the money it produces is what the books use.
+   */
+  discountPercent?: number;
 }
 
 export interface CreateSaleInput {
@@ -49,10 +56,14 @@ export async function createSale(businessId: number, userId: number, input: Crea
     throw AppError.badRequest('One or more products were not found');
   }
 
-  const lineTotals = input.items.map((item) => ({
-    ...item,
-    lineTotal: new Decimal(item.quantity).times(item.unitPrice).minus(item.discount ?? 0),
-  }));
+  // Each line is discounted on its own, against its own gross, before
+  // anything is summed. Working out a percentage against the invoice total
+  // instead would spread one product's discount across every other line.
+  const lineTotals = input.items.map((item) => {
+    const gross = new Decimal(item.quantity).times(item.unitPrice);
+    const { amount, percent } = resolveDiscount(gross, item);
+    return { ...item, lineDiscount: amount, linePercent: percent, lineTotal: gross.minus(amount) };
+  });
   const subtotal = lineTotals.reduce((sum, i) => sum.plus(i.lineTotal), new Decimal(0));
   const { amount: invoiceDiscount, percent: discountPercent } = resolveDiscount(subtotal, input);
   // `total` is the discounted figure, and it is the only one anything
@@ -124,7 +135,8 @@ export async function createSale(businessId: number, userId: number, input: Crea
           quantity: item.quantity,
           unitPrice: item.unitPrice,
           unitCost: weightedUnitCost.toString(),
-          discount: item.discount ?? 0,
+          discount: item.lineDiscount.toString(),
+          discountPercent: item.linePercent ? item.linePercent.toString() : null,
           lineTotal: item.lineTotal.toString(),
         },
       });

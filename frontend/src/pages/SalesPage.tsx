@@ -15,19 +15,21 @@ import { PartyDetail, type PartyRef } from '../components/PartyDetail';
 import { SaleReturnModal } from '../components/SaleReturnModal';
 import { InvoiceDetailModal } from '../components/InvoiceDetailModal';
 import { FilterBar, usePaged, textMatches, withinRange, type DateRange } from '../components/LedgerFilters';
-import {
-  DiscountField,
-  discountAmount,
-  discountPayload,
-  emptyDiscount,
-  type DiscountState,
-} from '../components/DiscountField';
 
 interface LineItem {
   productId: number | '';
   quantity: string;
   unitPrice: string;
-  discount: string;
+  /** Percent off this line. A sale's discount is given on a product, not on the bill. */
+  discountPercent: string;
+}
+
+/** What a line's percentage comes to in rupees, rounded the way the server rounds it. */
+function lineDiscountAmount(it: LineItem): number {
+  const gross = Number(it.quantity || 0) * Number(it.unitPrice || 0);
+  const pct = Number(it.discountPercent || 0);
+  if (!Number.isFinite(pct) || pct <= 0 || gross <= 0) return 0;
+  return Math.round(gross * Math.min(pct, 100)) / 100;
 }
 
 export function SalesPage() {
@@ -201,8 +203,9 @@ function NewSaleModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
   const [farmerId, setFarmerId] = useState<number | ''>('');
   const [customerName, setCustomerName] = useState('');
   const [invoiceDate, setInvoiceDate] = useState(todayIsoDate());
-  const [discount, setDiscount] = useState<DiscountState>(emptyDiscount);
-  const [items, setItems] = useState<LineItem[]>([{ productId: '', quantity: '', unitPrice: '', discount: '0' }]);
+  const [items, setItems] = useState<LineItem[]>([
+    { productId: '', quantity: '', unitPrice: '', discountPercent: '' },
+  ]);
   const [payStatus, setPayStatus] = useState<PayStatus>('UNPAID');
   const [initialPaymentAmount, setInitialPaymentAmount] = useState('');
   const [accountId, setAccountId] = useState<number | ''>('');
@@ -210,17 +213,18 @@ function NewSaleModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
 
   const productById = useMemo(() => new Map((products ?? []).map((p) => [p.id, p])), [products]);
 
-  /** What one line comes to, after its own discount. */
+  /** What one line comes to, after its own percentage. */
   function lineTotal(it: LineItem): number {
-    return Math.max(0, Number(it.quantity || 0) * Number(it.unitPrice || 0) - Number(it.discount || 0));
+    const gross = Number(it.quantity || 0) * Number(it.unitPrice || 0);
+    return Math.max(0, gross - lineDiscountAmount(it));
   }
 
-  const subtotal = items.reduce((sum, it) => sum + lineTotal(it), 0);
-  // The discounted figure, and the only one that goes anywhere: it is what
-  // the payment panel works against, what the farmer is billed, and what the
-  // server recomputes and stores.
-  const invoiceDiscount = discountAmount(subtotal, discount);
-  const total = Math.max(0, subtotal - invoiceDiscount);
+  // There is no invoice-level discount on a sale: a discount is given on a
+  // product at the counter, so it belongs to the line. The total is simply
+  // what the lines come to, and it is what the payment panel works against,
+  // what the farmer is billed, and what the server recomputes and stores.
+  const totalDiscount = items.reduce((sum, it) => sum + lineDiscountAmount(it), 0);
+  const total = items.reduce((sum, it) => sum + lineTotal(it), 0);
 
   /**
    * How much of this product the shelf holds, less what earlier lines on this
@@ -268,14 +272,13 @@ function NewSaleModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
         farmerId: farmerId || null,
         customerName: farmerId ? undefined : customerName.trim() || undefined,
         invoiceDate: new Date(invoiceDate).toISOString(),
-        ...discountPayload(discount),
         items: items
           .filter((it) => it.productId !== '' && Number(it.quantity) > 0)
           .map((it) => ({
             productId: Number(it.productId),
             quantity: Number(it.quantity),
             unitPrice: Number(it.unitPrice),
-            discount: Number(it.discount || 0),
+            discountPercent: Number(it.discountPercent || 0) || undefined,
           })),
         initialPayment: paidNow > 0 && accountId
           ? {
@@ -384,14 +387,21 @@ function NewSaleModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
                 />
               </div>
               <div className="field">
-                <label>Discount</label>
+                <label>Discount %</label>
                 <input
                   type="number"
                   min="0"
+                  max="100"
                   step="0.01"
-                  value={item.discount}
-                  onChange={(e) => updateItem(i, { discount: e.target.value })}
+                  placeholder="0"
+                  value={item.discountPercent}
+                  onChange={(e) => updateItem(i, { discountPercent: e.target.value })}
                 />
+                {/* The rupees the percentage comes to, so nobody has to trust
+                    the arithmetic unseen or reach for a calculator. */}
+                {lineDiscountAmount(item) > 0 && (
+                  <span className="hint">-{formatMoney(lineDiscountAmount(item))}</span>
+                )}
               </div>
               {/* Read back to the customer without doing the sum in your head. */}
               <div className="field">
@@ -414,12 +424,18 @@ function NewSaleModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
         <button
           type="button"
           className="btn secondary small"
-          onClick={() => setItems((prev) => [...prev, { productId: '', quantity: '', unitPrice: '', discount: '0' }])}
+          onClick={() =>
+            setItems((prev) => [...prev, { productId: '', quantity: '', unitPrice: '', discountPercent: '' }])
+          }
         >
           + Add item
         </button>
 
-        <DiscountField subtotal={subtotal} discount={discount} onChange={setDiscount} />
+        {totalDiscount > 0 && (
+          <p className="muted-3" style={{ fontSize: 12.5, marginTop: 14, marginBottom: 0 }}>
+            Discount given across this bill: <strong>{formatMoney(totalDiscount)}</strong>
+          </p>
+        )}
 
         <PaymentStatusFields
           total={total}

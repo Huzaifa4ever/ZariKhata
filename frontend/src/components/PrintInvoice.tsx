@@ -29,7 +29,13 @@ export function printInvoiceReceipt(inv: InvoiceLookup, width: ReceiptWidth = '8
         <td colspan="2"><div class="item-name">${esc(l.product)}${
           l.packSize ? ` (${esc(l.packSize)})` : ''
         }</div>
-          <div class="small">${l.quantity}${l.unit ? ` ${esc(l.unit)}` : ''} x ${rs(l.unitPrice)}</div></td>
+          <div class="small">${l.quantity}${l.unit ? ` ${esc(l.unit)}` : ''} x ${rs(l.unitPrice)}</div>${
+            Number(l.discount) > 0
+              ? `<div class="small">${
+                  Number(l.discountPercent) > 0 ? `${Number(l.discountPercent)}% off` : 'Discount'
+                } - ${rs(l.discount)}</div>`
+              : ''
+          }</td>
         <td class="r">${rs(l.lineTotal)}</td>
       </tr>`,
     )
@@ -79,6 +85,11 @@ export function printInvoiceA4(inv: InvoiceLookup) {
         <td class="center">${l.packSize ? esc(l.packSize) : '-'}</td>
         <td class="right">${l.quantity}${l.unit ? ` ${esc(l.unit)}` : ''}</td>
         <td class="right">${rs(l.unitPrice)}</td>
+        <td class="right">${
+          Number(l.discount) > 0
+            ? `${Number(l.discountPercent) > 0 ? `${Number(l.discountPercent)}%` : ''} -${rs(l.discount)}`
+            : '-'
+        }</td>
         <td class="right">${rs(l.lineTotal)}</td>
       </tr>`,
     )
@@ -121,9 +132,10 @@ export function printInvoiceA4(inv: InvoiceLookup) {
        <thead><tr>
          <th class="center" style="width:8mm">#</th><th>Item</th>
          <th class="center" style="width:22mm">Packing</th>
-         <th class="right" style="width:22mm">Qty</th>
-         <th class="right" style="width:26mm">${isSale ? 'Price' : 'Cost'}</th>
-         <th class="right" style="width:30mm">Amount</th>
+         <th class="right" style="width:20mm">Qty</th>
+         <th class="right" style="width:24mm">${isSale ? 'Price' : 'Cost'}</th>
+         <th class="right" style="width:24mm">Discount</th>
+         <th class="right" style="width:28mm">Amount</th>
        </tr></thead><tbody>${rows}</tbody></table>`,
     `<div class="totals">
        <div class="row"><span>Sub-total</span><span class="n">${rs(inv.subtotal)}</span></div>

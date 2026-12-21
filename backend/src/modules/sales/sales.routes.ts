@@ -37,6 +37,8 @@ const itemSchema = z.object({
   quantity: z.number().positive(),
   unitPrice: z.number().min(0),
   discount: z.number().min(0).optional(),
+  // Decimals allowed: 2.5% off a line is a real counter discount.
+  discountPercent: z.number().min(0).max(100).optional(),
 });
 
 const createSchema = z.object({
