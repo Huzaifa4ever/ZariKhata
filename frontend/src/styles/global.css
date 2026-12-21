@@ -108,26 +108,34 @@
 }
 
 /* --------------------------------- LIGHT --------------------------------- */
-/* The neutrals carry a real, measurable green cast (chroma 0.009-0.022 in
-   OKLCH, hue 165) rather than the rumour of one. Below about 0.008 the eye
-   cannot see a tint at all and the surface just reads as dirty grey - which is
-   what makes an almost-tinted palette look duller than an honestly grey one.
-   Cards are pure white and sit on a clearly darker page, so they have edges
-   without needing heavy borders. */
+/* The neutrals are neutral.
+   
+   They used to carry a deliberate green cast at hue 165, on the theory that an
+   honestly tinted surface beats an almost-tinted one. The theory is fine and
+   the result was not: tinting every surface, border, rule and line of text the
+   same hue as the logo turned the whole product green, and the brand had
+   nothing left to stand out against. A logo being green is not a reason for
+   the page behind it to be green.
+   
+   So the chrome is grey and green is spent only where it means something -
+   the primary button, the active nav item, money that is yours, the one panel
+   that answers "where is my money". */
 :root,
 :root[data-theme='light'] {
   color-scheme: light;
 
-  --bg: #eef7f3;
-  --bg-tint: radial-gradient(1200px 620px at 12% -12%, rgba(38, 178, 96, 0.13) 0%, transparent 62%);
+  --bg: #f1f3f5;
+  /* The green wash over the whole page was the single biggest reason the
+     product read as "all green". A page is paper; it does not need a tint. */
+  --bg-tint: none;
   --surface: #ffffff;
-  --surface-2: #f5fcf8;
-  --surface-3: #e9f3ee;
-  --surface-inset: #ebf5f0;
+  --surface-2: #f8f9fa;
+  --surface-3: #eceef1;
+  --surface-inset: #f1f3f5;
 
-  --border: #d5e3dc;
-  --border-strong: #bdcfc6;
-  --border-hairline: #e3ece8;
+  --border: #dde1e6;
+  --border-strong: #c2c8d0;
+  --border-hairline: #e9ecef;
 
   /* --- rule ramp ---------------------------------------------------------
      The ledger's whole structural vocabulary is graded rules, so they are cut
@@ -135,13 +143,16 @@
      white. Deliberately NOT aliases of --border*, which collapse to two
      usable grades. Both themes are tuned to the same three ratios so the
      dashboard's structure is theme-invariant. */
-  --rule-hair: #d7e4dd;
-  --rule: #b2c9bf;
-  --rule-strong: #8da89c;
+  --rule-hair: #e4e7ea;
+  --rule: #c6ccd3;
+  --rule-strong: #99a1ab;
 
-  --text: #12261e;
-  --text-2: #4e5f57;
-  --text-3: #5e6d66;
+  /* 16.1 : 1, 8.6 : 1 and 5.9 : 1 on white - the third step is the one that
+     carries hints and captions, so it is held above 4.5 rather than left to
+     fade out the way a decorative grey does. */
+  --text: #15181b;
+  --text-2: #495057;
+  --text-3: #626a73;
   --text-on-brand: #ffffff;
 
   --brand: var(--green-600);
@@ -175,13 +186,12 @@
 
   --ring: color-mix(in srgb, var(--green-500) 40%, transparent);
 
-  /* Shadows are tinted with the brand's own dark green rather than neutral
-     black, and are deep enough to actually see - the old ones were at 4-6%
-     alpha, which left every card floating on nothing. */
-  --shadow-xs: 0 1px 2px rgba(0, 39, 13, 0.06);
-  --shadow-sm: 0 1px 2px rgba(0, 39, 13, 0.07), 0 2px 5px -1px rgba(0, 39, 13, 0.06);
-  --shadow-md: 0 1px 2px rgba(0, 39, 13, 0.06), 0 12px 26px -8px rgba(0, 39, 13, 0.16);
-  --shadow-lg: 0 2px 6px rgba(0, 39, 13, 0.08), 0 32px 72px -16px rgba(0, 39, 13, 0.3);
+  /* Neutral shadow. A green-tinted one put yet more green on the page, and
+     at these alphas the tint was never visible as anything but murk. */
+  --shadow-xs: 0 1px 2px rgba(16, 20, 24, 0.06);
+  --shadow-sm: 0 1px 2px rgba(16, 20, 24, 0.07), 0 2px 5px -1px rgba(16, 20, 24, 0.06);
+  --shadow-md: 0 1px 2px rgba(16, 20, 24, 0.06), 0 12px 26px -8px rgba(16, 20, 24, 0.14);
+  --shadow-lg: 0 2px 6px rgba(16, 20, 24, 0.08), 0 32px 72px -16px rgba(16, 20, 24, 0.24);
 
   /* Logo tokens, read by Logo.tsx */
   --brand-counter: var(--surface);
@@ -192,36 +202,40 @@
 
 /* ---------------------------------- DARK --------------------------------- */
 /* Not an inversion. The surfaces step up in even, visible lightness increments
-   (dL ~0.04-0.05 in OKLCH) so stacked panels read as depth instead of noise,
-   and they keep the same hue-165 green cast as light mode so the product feels
-   like one thing in both. The brand lifts to L=0.66 because the light-mode
-   green is unreadable on a dark field. */
+   so stacked panels read as depth rather than noise.
+   
+   Neutral charcoal, not green-black. Dark mode is where a tinted neutral does
+   the most damage: a dark surface has so little lightness to carry the tint
+   that the hue is all you see, and the whole app went green. The brand still
+   lifts to a brighter green than light mode, because the light-mode green is
+   unreadable on a dark field - but now it has somewhere neutral to sit. */
 :root[data-theme='dark'] {
   color-scheme: dark;
 
   /* Desk pushed down and surface lifted: the old pair sat at 1.12:1, which is
      invisible - a card did not read as resting ON anything. */
-  --bg: #070f0c;
-  --bg-tint: radial-gradient(1100px 580px at 10% -12%, rgba(40, 173, 94, 0.16) 0%, transparent 60%);
-  --surface: #17211c;
-  --surface-2: #1d2924;
-  --surface-3: #28352f;
-  --surface-inset: #0f1713;
+  --bg: #0d0f11;
+  --bg-tint: none;
+  --surface: #16191c;
+  --surface-2: #1c2024;
+  --surface-3: #252a2f;
+  --surface-inset: #111417;
 
-  --border: #2c3b34;
-  --border-strong: #42554c;
-  --border-hairline: #222e29;
+  --border: #2b3036;
+  --border-strong: #404750;
+  --border-hairline: #222629;
 
   /* 1.35 / 1.76 / 2.69 on --surface - matched to light's 1.31 / 1.75 / 2.56.
      Dark's structure comes from rules, not from stacking more surfaces:
      chasing a surface step costs rule contrast, a tuned ramp costs nothing. */
-  --rule-hair: #2b3831;
-  --rule: #3a4a42;
-  --rule-strong: #52665c;
+  --rule-hair: #272c31;
+  --rule: #373d44;
+  --rule-strong: #4f5760;
 
-  --text: #e5f1eb;
-  --text-2: #abbdb4;
-  --text-3: #8da197;
+  /* 13.0 : 1, 7.5 : 1 and 5.3 : 1 on --surface. */
+  --text: #e7e9ec;
+  --text-2: #aeb5bd;
+  --text-3: #8a9199;
   --text-on-brand: #00270d;
 
   --brand: #28ad5e;

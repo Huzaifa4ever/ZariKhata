@@ -127,12 +127,29 @@ async function reconcileAccounts() {
       where: { accountId: account.id, settledBySalaryPaymentId: null },
       _sum: { amount: true },
     });
+    // A third: a manual correction from the Accounts page, which is how the
+    // recorded balance gets put back in step with what is actually in the
+    // drawer (see accounts.routes.ts). It writes an AccountTransaction and
+    // nothing else - there is no payment or expense row behind it - so
+    // leaving it out of this recomputation reported every corrected account
+    // as drifting by exactly the amount of its corrections. That is the
+    // reconciler being wrong, not the books.
+    const adjustedIn = await prisma.accountTransaction.aggregate({
+      where: { accountId: account.id, relatedType: 'Adjustment', direction: 'CREDIT' },
+      _sum: { amount: true },
+    });
+    const adjustedOut = await prisma.accountTransaction.aggregate({
+      where: { accountId: account.id, relatedType: 'Adjustment', direction: 'DEBIT' },
+      _sum: { amount: true },
+    });
     const independent = new Decimal(account.openingBalance.toString())
       .plus(new Decimal(received._sum.amount?.toString() ?? 0))
       .plus(new Decimal(counterSales._sum.amount?.toString() ?? 0))
+      .plus(new Decimal(adjustedIn._sum.amount?.toString() ?? 0))
       .minus(new Decimal(paidToSuppliers._sum.amount?.toString() ?? 0))
       .minus(new Decimal(expenses._sum.amount?.toString() ?? 0))
-      .minus(new Decimal(advances._sum.amount?.toString() ?? 0));
+      .minus(new Decimal(advances._sum.amount?.toString() ?? 0))
+      .minus(new Decimal(adjustedOut._sum.amount?.toString() ?? 0));
     const ledgerDerived = await getAccountBalance(prisma, account.id);
     report(`Account #${account.id} (${account.name}) balance`, independent, ledgerDerived);
   }
