@@ -1,15 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import * as api from '../api/resources';
 import { formatDate, todayIsoDate } from '../lib/format';
 import { LoadingState, ErrorBanner, EmptyState } from '../components/StatusBits';
 import { TrendChart, TopProducts } from '../components/Charts';
-import type { HeadlineFigures, PendingArrival } from '../api/types';
+import type { DashboardSnapshot, HeadlineFigures, PendingArrival } from '../api/types';
 import { PartyDetail, type PartyRef } from '../components/PartyDetail';
 import {
   Band,
-  Rubric,
+  SectionHead,
   Money,
   Sparkline,
   MonthAccount,
@@ -160,11 +160,13 @@ export function DashboardPage() {
   const salesSeries = data.salesTrend.map((d) => Number(d.sales));
   const expenseSeries = data.salesTrend.map((d) => Number(d.expenses));
 
+  // "Cost of goods sold" and "net profit" are the accountant's words for
+  // these rows. The figures are identical; only the labels changed.
   const monthRows = [
-    { label: 'Revenue', value: Number(data.month.revenue), kind: 'total' as const },
-    { label: 'Cost of goods sold', value: -Number(data.month.cogs), kind: 'cost' as const },
-    { label: 'Running costs', value: -Number(data.month.expenses), kind: 'cost' as const },
-    { label: 'Net profit', value: Number(data.month.netProfit), kind: 'result' as const },
+    { label: 'Money from sales', value: Number(data.month.revenue), kind: 'total' as const },
+    { label: 'What the goods cost you', value: -Number(data.month.cogs), kind: 'cost' as const },
+    { label: 'Running the shop', value: -Number(data.month.expenses), kind: 'cost' as const },
+    { label: 'Left over', value: Number(data.month.netProfit), kind: 'result' as const },
   ];
 
   const lowStock = (data.lowStockProducts ?? []).map((p) => ({
@@ -177,60 +179,61 @@ export function DashboardPage() {
 
   return (
     <div className="page-ledger">
-      {/* ---- 0. dateline ---- */}
+      {/* ---- the page says what it is, in one word ---- */}
       <Band className="dateline-band">
         <div className="dateline">
-          <h1>The Day Book</h1>
+          <h1>Dashboard</h1>
           <span>{formatDate(todayIsoDate())}</span>
         </div>
       </Band>
 
-      {/* ---- 1. the standing: the one saturated field on the page ---- */}
+      {/* ---- 1. the question everyone opens this page to ask ---- */}
       <Band>
-        <HeadlineCards fallback={data.kpi} stockValue={data.stockValue} netPosition={f.netPosition} />
-        <SolvencyRule receivable={Number(f.receivables.total)} payable={Number(f.payables.total)} />
+        <HeadlineCards
+          fallback={data.kpi}
+          stockValue={data.stockValue}
+          netPosition={f.netPosition}
+          receivable={Number(f.receivables.total)}
+          payable={Number(f.payables.total)}
+        />
       </Band>
 
-      {/* ---- 2. today, against fourteen ordinary days ---- */}
+      {/* ---- 2. anything that needs doing, before anything that is merely
+               worth knowing. This used to sit two thirds of the way down the
+               page, under a heading that gave no clue it was the actionable
+               part. It only appears when there is something to act on. ---- */}
+      <NeedsAttention data={data} />
+
+      {/* ---- 3. today ---- */}
       <Band>
-        <Rubric seq="Schedule I" title="Today" note="Each figure against the last fourteen days." />
+        <SectionHead title="Today" note="Against an ordinary day over the last two weeks." />
         <div className="figures">
           <div className="figure">
-            <span className="label">Sales</span>
+            <span className="label">Sold today</span>
             <span className="value"><Money value={data.today.sales} /></span>
             <Sparkline values={salesSeries} />
           </div>
           <div className="figure">
-            <span className="label">Collected</span>
+            <span className="label">Money received</span>
             <span className="value"><Money value={data.today.collections} /></span>
           </div>
           <div className="figure">
-            <span className="label">Purchases</span>
+            <span className="label">Stock bought</span>
             <span className="value"><Money value={data.today.purchases} /></span>
           </div>
           <div className="figure">
-            <span className="label">Expenses</span>
+            <span className="label">Money spent</span>
             <span className="value"><Money value={data.today.expenses} /></span>
             <Sparkline values={expenseSeries} />
           </div>
         </div>
       </Band>
 
-      {/* ---- 3. the month argued as a statement ---- */}
-      <Band>
-        <Rubric
-          seq="Schedule II"
-          title="The month's account"
-          note="What came in, what it cost, and what is actually left."
-        />
-        <MonthAccount rows={monthRows} />
-      </Band>
-
-      {/* ---- 4 & 5. the two sides of the khata ---- */}
+      {/* ---- 4. the two sides of the khata ---- */}
       <Band>
         <div className="band-split">
           <div>
-            <Rubric seq="Schedule III" title="Who owes you money" />
+            <SectionHead title="Who owes you money" note="Farmers with an unpaid balance. Tap a name to open their account." />
             {aging.some((b) => b.amount > 0) && <AgingStrip buckets={aging} />}
             <RankedBars
               rows={f.receivables.parties}
@@ -240,101 +243,215 @@ export function DashboardPage() {
             />
           </div>
           <div>
-            <Rubric seq="Schedule IV" title="Who you owe" />
+            <SectionHead title="Who you owe" note="Companies waiting to be paid. Tap a name to open their ledger." />
             <RankedBars
               rows={f.payables.parties}
               tone="ink"
               onPick={(r) => setParty({ id: r.id, kind: 'SUPPLIER', name: r.name })}
-              empty="You are square with every supplier."
+              empty="You are square with every company."
             />
           </div>
         </div>
       </Band>
 
-      {/* ---- 6. calls on your attention ---- */}
+      {/* ---- 5. did the month make money ---- */}
       <Band>
-        <Rubric
-          seq="Schedule V"
-          title="Calls on your attention"
-          note="Lines at or below their reorder level, and what has expired."
+        <SectionHead
+          title="Did you make money this month?"
+          note="What came in, what the goods cost, what running the shop cost, and what is actually left."
         />
+        <MonthAccount rows={monthRows} />
+      </Band>
+
+      {/* ---- 6. the shape of trade ---- */}
+      <Band>
+        <SectionHead title="Sales and spending over time" note={trend.subtitle} aside={trend.control} />
+        <TrendChart data={trend.points} bucket={trend.bucket} title="" subtitle="" control={null} />
+      </Band>
+
+      {/* ---- 7. stock and sellers ---- */}
+      <Band>
         <div className="band-split">
-          <ReorderBullets rows={lowStock} />
-          <div className="attention-notes">
-            {data.expiredCount > 0 && (
-              <p className="attention-line danger">
-                <strong>{data.expiredCount}</strong> batch(es) expired - pull them off the shelf.
-              </p>
-            )}
-            {data.expiringSoonCount > 0 && (
-              <p className="attention-line warn">
-                <strong>{data.expiringSoonCount}</strong> batch(es) expiring soon.
-              </p>
-            )}
-            {data.outOfStockCount > 0 && (
-              <p className="attention-line danger">
-                <strong>{data.outOfStockCount}</strong> product(s) out of stock.
-              </p>
-            )}
-            {data.pendingArrivalCount > 0 && (
-              <p className="attention-line">
-                <strong>{data.pendingArrivalCount}</strong> order(s) still to arrive.
-              </p>
-            )}
-            {data.expiredCount === 0 &&
-              data.expiringSoonCount === 0 &&
-              data.outOfStockCount === 0 &&
-              data.pendingArrivalCount === 0 && (
-                <p className="ledger-empty">Nothing on the shelves needs you today.</p>
-              )}
+          <div>
+            <SectionHead title="Running low" note="What is at or below the level you said to reorder at." />
+            <ReorderBullets rows={lowStock} />
+          </div>
+          <div>
+            <SectionHead title="Best sellers this month" note="By how much money they brought in." />
+            <TopProducts items={data.topProducts ?? []} heading={false} />
           </div>
         </div>
       </Band>
 
-      {/* ---- 7. the season ---- */}
-      <Band>
-        <Rubric seq="Schedule VI" title="The season" note={trend.subtitle} />
-        <TrendChart data={trend.points} bucket={trend.bucket} title="" subtitle="" control={trend.control} />
-      </Band>
-
-      {/* ---- 8. the rest of the book ---- */}
-      <Band>
-        <div className="band-split">
-          <div>
-            <Rubric seq="Schedule VII" title="Top sellers" note="By value, this month." />
-            <TopProducts items={data.topProducts ?? []} />
-          </div>
-          <div>
-            <Rubric seq="Schedule VIII" title="Pending tasks" />
-            {data.pendingTasks.length === 0 ? (
-              <p className="ledger-empty">No pending tasks.</p>
-            ) : (
-              <ul className="list-plain">
-                {data.pendingTasks.map((t) => (
-                  <li key={t.id}>
-                    {t.title}
-                    {t.dueDate ? <span className="muted-3"> - due {formatDate(t.dueDate)}</span> : null}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <Link to="/tasks" className="btn secondary small" style={{ marginTop: 'var(--s-3)' }}>
-              <IconTasks size={14} />
-              View all tasks
-            </Link>
-          </div>
-        </div>
-      </Band>
-
+      {/* ---- 8. orders placed but not on the shelf ---- */}
       {data.pendingArrivals.length > 0 && (
         <Band>
-          <Rubric seq="Schedule IX" title="Waiting to arrive" note="Ordered and paid for, perhaps - but not on the shelf, so not in stock value." />
+          <SectionHead
+            title="Ordered, not arrived yet"
+            note="Paid for, perhaps - but not on the shelf, so not counted in your stock."
+          />
           <PendingArrivals rows={data.pendingArrivals} />
         </Band>
       )}
 
+      {/* ---- 9. reminders ---- */}
+      <Band>
+        <SectionHead title="Things to do" />
+        {data.pendingTasks.length === 0 ? (
+          <p className="ledger-empty">Nothing on your list.</p>
+        ) : (
+          <ul className="list-plain">
+            {data.pendingTasks.map((t) => (
+              <li key={t.id}>
+                {t.title}
+                {t.dueDate ? <span className="muted-3"> - due {formatDate(t.dueDate)}</span> : null}
+              </li>
+            ))}
+          </ul>
+        )}
+        <Link to="/tasks" className="btn secondary small" style={{ marginTop: 'var(--s-3)' }}>
+          <IconTasks size={14} />
+          See all tasks
+        </Link>
+      </Band>
+
       {party && <PartyDetail party={party} onClose={() => setParty(null)} />}
     </div>
+  );
+}
+
+/**
+ * What needs doing today, in one list, at the top.
+ *
+ * The old page scattered this: expiry and stock warnings sat under "Calls on
+ * your attention" two thirds of the way down, overdue invoices were never
+ * surfaced at all, and waiting orders were a table at the very bottom. A
+ * shopkeeper opening the shop wants one answer - is there anything I have to
+ * deal with - and every one of these rows is a thing you can act on.
+ *
+ * Renders nothing at all on a clean day, which is the point: an empty section
+ * headed "Needs your attention" trains people to ignore the heading.
+ */
+/** "1 bill is" / "3 bills are" - "(s)" is the sort of thing that makes a page feel unfinished. */
+function plural(n: number, one: string, many: string): string {
+  return n === 1 ? one : many;
+}
+
+function NeedsAttention({ data }: { data: DashboardSnapshot }) {
+  const overdueOwed = data.overdueSales.reduce((sum, s) => sum + Number(s.balance), 0);
+
+  const rows: Array<{ key: string; tone: 'bad' | 'warn' | 'info'; text: ReactNode; to: string }> = [];
+
+  if (data.expiredCount > 0) {
+    rows.push({
+      key: 'expired',
+      tone: 'bad',
+      text: (
+        <>
+          <strong>{data.expiredCount}</strong> {plural(data.expiredCount, 'batch has', 'batches have')} expired -
+          take {plural(data.expiredCount, 'it', 'them')} off the shelf
+        </>
+      ),
+      to: '/products',
+    });
+  }
+  if (data.outOfStockCount > 0) {
+    rows.push({
+      key: 'out',
+      tone: 'bad',
+      text: (
+        <>
+          <strong>{data.outOfStockCount}</strong> {plural(data.outOfStockCount, 'product is', 'products are')}{' '}
+          finished - nothing left to sell
+        </>
+      ),
+      to: '/products',
+    });
+  }
+  if (data.overdueSales.length > 0) {
+    rows.push({
+      key: 'overdue',
+      tone: 'bad',
+      text: (
+        <>
+          <strong>{data.overdueSales.length}</strong>{' '}
+          {plural(data.overdueSales.length, 'farmer bill is', 'farmer bills are')} past due -{' '}
+          <Money value={overdueOwed} /> owed
+        </>
+      ),
+      to: '/sales',
+    });
+  }
+  if (data.expiringSoonCount > 0) {
+    rows.push({
+      key: 'expiring',
+      tone: 'warn',
+      text: (
+        <>
+          <strong>{data.expiringSoonCount}</strong> {plural(data.expiringSoonCount, 'batch expires', 'batches expire')}{' '}
+          soon - sell {plural(data.expiringSoonCount, 'it', 'them')} first
+        </>
+      ),
+      to: '/products',
+    });
+  }
+  if (data.lowStockCount > 0) {
+    rows.push({
+      key: 'low',
+      tone: 'warn',
+      text: (
+        <>
+          <strong>{data.lowStockCount}</strong> {plural(data.lowStockCount, 'product is', 'products are')} running
+          low - time to reorder
+        </>
+      ),
+      to: '/products',
+    });
+  }
+  if (data.overduePurchases.length > 0) {
+    rows.push({
+      key: 'payables',
+      tone: 'warn',
+      text: (
+        <>
+          <strong>{data.overduePurchases.length}</strong>{' '}
+          {plural(data.overduePurchases.length, 'company bill is', 'company bills are')} past due
+        </>
+      ),
+      to: '/company-ledger',
+    });
+  }
+  if (data.pendingArrivalCount > 0) {
+    rows.push({
+      key: 'arrivals',
+      tone: 'info',
+      text: (
+        <>
+          <strong>{data.pendingArrivalCount}</strong>{' '}
+          {plural(data.pendingArrivalCount, 'order has', 'orders have')} not arrived yet
+        </>
+      ),
+      to: '/purchases',
+    });
+  }
+
+  if (rows.length === 0) return null;
+
+  return (
+    <Band>
+      <SectionHead title="Needs your attention" note="Tap any line to go and deal with it." />
+      <ul className="todo-list">
+        {rows.map((r) => (
+          <li key={r.key}>
+            <Link to={r.to} className={`todo-row ${r.tone}`}>
+              <span className="todo-dot" aria-hidden="true" />
+              <span className="todo-text">{r.text}</span>
+              <span className="todo-go" aria-hidden="true">&rsaquo;</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Band>
   );
 }
 
@@ -362,10 +479,14 @@ function HeadlineCards({
   fallback,
   stockValue,
   netPosition,
+  receivable,
+  payable,
 }: {
   fallback: HeadlineFigures;
   stockValue: string;
   netPosition: string;
+  receivable: number;
+  payable: number;
 }) {
   const [period, setPeriod] = useState<api.KpiPeriod>('month');
 
@@ -384,7 +505,7 @@ function HeadlineCards({
   return (
     <div className="standing">
       <div className="standing-head">
-        <span>The standing</span>
+        <span>Your money</span>
         <div className="chart-range">
           <select
             value={period}
@@ -429,12 +550,14 @@ function HeadlineCards({
           In the bank <strong><Money value={kpi.bankBalance} /></strong>
         </span>
         <span>
-          On the shelves <strong><Money value={stockValue} /></strong>
+          Stock on the shelves <strong><Money value={stockValue} /></strong>
         </span>
         <span>
-          Net position <strong><Money value={netPosition} /></strong>
+          Business is worth <strong><Money value={netPosition} /></strong>
         </span>
       </div>
+
+      <SolvencyRule receivable={receivable} payable={payable} />
     </div>
   );
 }
@@ -443,7 +566,6 @@ function HeadlineCards({
 function PendingArrivals({ rows }: { rows: PendingArrival[] }) {
   return (
     <>
-      <div className="section-label">Waiting to arrive</div>
       <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
         <table className="data-table">
           <thead>

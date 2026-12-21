@@ -212,19 +212,24 @@ export function BalanceDonut({
 
 export function TopProducts({
   items,
+  /** Off where the section around it already carries the heading. */
+  heading = true,
 }: {
   items: Array<{ name: string; quantity: string; value: string }>;
+  heading?: boolean;
 }) {
   const max = Math.max(1, ...items.map((i) => Number(i.value)));
 
   return (
     <figure className="chart">
-      <figcaption className="chart-head">
-        <div>
-          <h3>Top sellers</h3>
-          <p className="muted-3">By value, this month</p>
-        </div>
-      </figcaption>
+      {heading && (
+        <figcaption className="chart-head">
+          <div>
+            <h3>Top sellers</h3>
+            <p className="muted-3">By value, this month</p>
+          </div>
+        </figcaption>
+      )}
 
       {items.length === 0 ? (
         <div className="empty-state">No sales recorded this month yet.</div>

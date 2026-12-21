@@ -61,6 +61,27 @@ export function Rubric({ seq, title, note }: { seq: string; title: string; note?
   );
 }
 
+/**
+ * A section heading in plain speech.
+ *
+ * The numbered rubric above reads as "Schedule IV" to anyone who has not kept
+ * books, and the shopkeeper this is built for reads English second. A heading
+ * that has to be decoded is a heading that gets skipped, taking the figures
+ * under it along too - so the dashboard says "Who owes you money" and stops
+ * there. The `note` carries the one line of explanation the numbers need.
+ */
+export function SectionHead({ title, note, aside }: { title: string; note?: string; aside?: ReactNode }) {
+  return (
+    <div className="rubric section-head">
+      <div className="section-head-row">
+        <h2>{title}</h2>
+        {aside}
+      </div>
+      {note && <p className="rubric-note">{note}</p>}
+    </div>
+  );
+}
+
 /* ───────────────────────── sparkline ───────────────────────── */
 
 /**
