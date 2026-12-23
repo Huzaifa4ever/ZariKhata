@@ -5,21 +5,21 @@ import { ErrorBanner } from './StatusBits';
 import { IconAlert } from './icons';
 
 /**
- * How the installation itself is doing: backups, how much data there is, how
- * many people are opening the app, and whether the server has room to breathe.
+ * How the installation itself is doing: backups, how much data there is, and
+ * whether the server has room to breathe.
  *
  * Visible to the owner and to the super admin. The owner needs to see that
  * last night's backup ran without phoning anybody; the administrator needs the
  * same screen when they are the one being phoned.
  *
- * Deliberately four short cards. An infrastructure page earns its place by
+ * Deliberately three short cards. An infrastructure page earns its place by
  * being glanced at and believed, and every extra figure is one more thing to
  * scroll past on the way to the one that matters - which is the backup.
  *
  * One rule governs what is left: a number that cannot be trusted at face value
- * says so next to itself. The page-view figure prints the reason it is missing
- * rather than a confident zero; an empty backup list says "no backups
- * recorded", not "0 KB".
+ * says so next to itself. An empty backup list says "no backups recorded", not
+ * "0 KB"; a folder that could not be read says that, rather than reporting
+ * zero bytes.
  */
 export function SystemStatus() {
   const { data, isLoading, error } = useQuery({
@@ -37,7 +37,6 @@ export function SystemStatus() {
           stop working and cost something real. */}
       <BackupsCard backups={data.backups} />
       <DatabaseCard database={data.database} />
-      <FrontendCard />
       <ServerCard server={data.server} />
     </div>
   );
@@ -279,87 +278,6 @@ function DatabaseCard({ database }: { database: api.SystemSnapshot['database'] }
         <span>Rows in total</span>
         <span>{database.totalRecords.toLocaleString()}</span>
       </div>
-    </div>
-  );
-}
-
-/* ───────────────────────────── frontend ───────────────────────────── */
-
-/**
- * Page views, which have to come from Cloudflare.
- *
- * Fetched separately from everything else on this page: it is the one figure
- * that leaves the building, and the backup status should not wait on it.
- */
-function FrontendCard() {
-  const { data, isLoading } = useQuery({
-    queryKey: ['system', 'frontend'],
-    queryFn: api.getFrontendAnalytics,
-    staleTime: 10 * 60_000,
-    retry: false,
-  });
-
-  return (
-    <div className="card">
-      <h3 style={{ marginTop: 0 }}>Visits to the app</h3>
-
-      {isLoading && <p className="muted" style={{ margin: 0 }}>Checking…</p>}
-
-      {data && !data.available && (
-        <>
-          <div className="notice-info" style={{ marginBottom: 12 }}>{data.reason}</div>
-          <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-            The app is served by Cloudflare and only talks to this server once it has loaded, so
-            page views cannot be counted here. Connecting Cloudflare Web Analytics is free and does
-            not add any tracking of individual people. There is a step-by-step guide in the project
-            at <span className="mono">docs/CLOUDFLARE-ANALYTICS.md</span>.
-          </p>
-        </>
-      )}
-
-      {data?.available && (
-        <>
-          <div className="figures" style={{ margin: '4px 0 14px' }}>
-            <div className="figure">
-              <span className="label">Page views</span>
-              <span className="value">{(data.pageViews ?? 0).toLocaleString()}</span>
-            </div>
-            <div className="figure">
-              <span className="label">Visits</span>
-              <span className="value">{(data.visits ?? 0).toLocaleString()}</span>
-            </div>
-            <div className="figure">
-              <span className="label">Over</span>
-              <span className="value">{data.periodDays} days</span>
-            </div>
-            <div className="figure">
-              <span className="label">Read</span>
-              <span className="value" style={{ fontSize: 15 }}>{timeAgo(data.fetchedAt)}</span>
-            </div>
-          </div>
-          {data.perDay.length > 0 && (
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr><th>Day</th><th className="text-right">Page views</th><th className="text-right">Visits</th></tr>
-                </thead>
-                <tbody>
-                  {[...data.perDay].reverse().map((d) => (
-                    <tr key={d.date}>
-                      <td>{d.date}</td>
-                      <td className="text-right">{d.pageViews.toLocaleString()}</td>
-                      <td className="text-right">{d.visits.toLocaleString()}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          <p className="muted" style={{ marginBottom: 0, fontSize: 12.5 }}>
-            From Cloudflare, refreshed every ten minutes.
-          </p>
-        </>
-      )}
     </div>
   );
 }

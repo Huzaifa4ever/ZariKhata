@@ -2337,6 +2337,15 @@ textarea:focus {
   flex-direction: column;
 }
 
+/* An odd number of cards leaves the last one alone on its row with a hole
+   beside it. Let it take the whole width instead - which also suits the cards
+   this happens to, since they are short and wide-looking anyway (a memory bar,
+   a single form). Automatic rather than hand-assigned, so it keeps holding
+   when a card is added or hidden by a permission check. */
+.settings-grid > .card:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
 /* A heading for each group, so the page reads as "shop, then you, then the
    machine" rather than as eight unrelated boxes. */
 .settings-section-head {

@@ -383,16 +383,4 @@ export interface SystemSnapshot {
   generatedAt: string;
 }
 
-export interface FrontendAnalytics {
-  available: boolean;
-  reason: string | null;
-  source: string;
-  periodDays: number;
-  pageViews: number | null;
-  visits: number | null;
-  perDay: Array<{ date: string; pageViews: number; visits: number }>;
-  fetchedAt: string | null;
-}
-
 export const getSystemSnapshot = () => apiRequest<SystemSnapshot>('/api/system');
-export const getFrontendAnalytics = () => apiRequest<FrontendAnalytics>('/api/system/frontend');

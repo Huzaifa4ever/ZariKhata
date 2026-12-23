@@ -32,7 +32,7 @@ one inverted into the other - see `brand/README.md`.
 | `backend/` | Express + TypeScript + Prisma API. Business logic, auth, reports, backup/restore, tests. |
 | `frontend/` | React + Vite + TypeScript UI, deployed to Cloudflare Pages. |
 | `brand/` | Brand identity: the mark, colour scale, type stack, icon exports. See `brand/README.md`. |
-| `docs/` | `DEPLOYMENT.md` (deploying to Cloudflare Pages + Oracle Cloud), `CLOUDFLARE-ANALYTICS.md` (connecting the page-view figures). |
+| `docs/` | `DEPLOYMENT.md` (deploying to Cloudflare Pages + Oracle Cloud). |
 | `docker-compose.yml` | Local dev MySQL. Production uses Oracle MySQL HeatWave. |
 
 ## Local development setup
@@ -104,17 +104,14 @@ Asia/Karachi.
 ## Data safety
 
 - **Settings > System** reports the state of the installation to the owner and
-  the super admin, in four short cards: when the last backup succeeded and how
-  much is held on the server, how much data there is against the 50 GB
-  allowance, how many people are opening the app, and the server's memory.
-  Backups were being recorded faithfully and shown to nobody, which meant a
-  backup job that stopped would have gone unnoticed until a restore was needed.
-  Every figure states its own limits: backup size is counted from the folder on
-  the server rather than by adding up every record ever written (retention
-  deletes files and the records outlive them, so the two answer different
-  questions), and page views report themselves unavailable with a reason unless
-  Cloudflare is connected (`docs/CLOUDFLARE-ANALYTICS.md`) rather than showing a
-  zero that reads like "nobody visited".
+  the super admin, in three short cards: when the last backup succeeded and what
+  room it has, how much data there is against the 50 GB allowance, and the
+  server's memory. Backups were being recorded faithfully and shown to nobody,
+  which meant a backup job that stopped would have gone unnoticed until a
+  restore was needed. Every figure states its own limits: backup size is counted
+  from the folder on the server rather than by adding up every record ever
+  written - retention deletes files and the records outlive them, so the two
+  answer different questions.
 - Business data lives in MySQL HeatWave, which takes automatic backups.
   For a copy you control, see `backend/src/backup/` for `npm run backup` (mysqldump → gzip →
   checksum → retention policy) and `npm run restore` (safe by default:

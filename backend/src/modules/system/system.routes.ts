@@ -7,14 +7,9 @@
  * admits a super admin (see middleware/auth.ts), so naming OWNER here gives
  * exactly those two and no staff member.
  *
- * Split into two routes on purpose. Everything local answers in milliseconds;
- * the Cloudflare figure crosses the internet and may time out, and one slow
- * external call should not hold up the backup status, which is the part that
- * actually matters.
  */
 import { Router } from 'express';
 import { requireAuth, requireRole } from '../../middleware/auth';
-import { getFrontendAnalytics } from '../../lib/cloudflareAnalytics';
 import { getBackupStats, getDatabaseStats, getServerStats } from './system.service';
 
 export const systemRouter = Router();
@@ -29,14 +24,6 @@ systemRouter.get('/', async (req, res, next) => {
       getServerStats(),
     ]);
     res.json({ database, backups, server, generatedAt: new Date().toISOString() });
-  } catch (err) {
-    next(err);
-  }
-});
-
-systemRouter.get('/frontend', async (_req, res, next) => {
-  try {
-    res.json(await getFrontendAnalytics(7));
   } catch (err) {
     next(err);
   }

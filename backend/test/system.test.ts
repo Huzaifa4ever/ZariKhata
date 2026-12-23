@@ -6,7 +6,6 @@ import { prisma } from '../src/db/prisma';
 import { hashPassword } from '../src/lib/password';
 import { nextBackupRun } from '../src/modules/system/system.service';
 import { measureBackupDir } from '../src/backup/backupDir';
-import { getFrontendAnalytics, clearFrontendAnalyticsCache } from '../src/lib/cloudflareAnalytics';
 
 /**
  * The System card in Settings.
@@ -81,12 +80,6 @@ describe('system information', () => {
   it('lets the super admin in, as the person who maintains the installation', async () => {
     const res = await request(app).get('/api/system').set('Authorization', superAuth);
     expect(res.status).toBe(200);
-  });
-
-  it('keeps the page-view route behind the same gate', async () => {
-    expect((await request(app).get('/api/system/frontend')).status).toBe(401);
-    expect((await request(app).get('/api/system/frontend').set('Authorization', staffAuth)).status).toBe(403);
-    expect((await request(app).get('/api/system/frontend').set('Authorization', ownerAuth)).status).toBe(200);
   });
 
   /* ───────────────────────── what it reports ───────────────────────── */
@@ -269,65 +262,5 @@ describe('system information', () => {
     });
   });
 
-  /* ───────────────────── page views we cannot count ───────────────────── */
-
-  describe('frontend page views', () => {
-    afterEach(() => clearFrontendAnalyticsCache());
-
-    it('reports itself unavailable, with a reason, when Cloudflare is not configured', async () => {
-      const result = await getFrontendAnalytics(7);
-      expect(result.available).toBe(false);
-      // The whole point: not a zero that reads like "nobody visited".
-      expect(result.pageViews).toBeNull();
-      expect(result.visits).toBeNull();
-      expect(result.reason).toMatch(/CLOUDFLARE_API_TOKEN/);
-    });
-
-    it('names the likely cause when Cloudflare refuses the token', async () => {
-      // The realistic failure: a token created with the wrong permission.
-      // Saying "HTTP 403" sends somebody hunting; naming the permission does
-      // not. Configuration is faked here because the real call needs an
-      // account, and what is being tested is the sentence, not the request.
-      const { env } = await import('../src/config/env');
-      const saved = { ...env };
-      Object.assign(env, {
-        hasCloudflareAnalytics: true,
-        CLOUDFLARE_API_TOKEN: 'test-token',
-        CLOUDFLARE_ACCOUNT_ID: 'test-account',
-        CLOUDFLARE_SITE_TAG: 'test-site',
-      });
-      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-        new Response('{}', { status: 403 }),
-      );
-
-      try {
-        const result = await getFrontendAnalytics(7);
-        expect(result.available).toBe(false);
-        expect(result.pageViews).toBeNull();
-        expect(result.reason).toMatch(/Account Analytics/);
-      } finally {
-        fetchSpy.mockRestore();
-        Object.assign(env, saved);
-        clearFrontendAnalyticsCache();
-      }
-    });
-
-    it('does not cache an unavailable answer, so fixing the token takes effect', async () => {
-      // A failure cached for ten minutes would make the owner think their
-      // correction had not worked.
-      const first = await getFrontendAnalytics(7);
-      expect(first.available).toBe(false);
-      const second = await getFrontendAnalytics(7);
-      expect(second.available).toBe(false);
-      expect(second.reason).toBe(first.reason);
-    });
-
-    it('serves that same answer through the route rather than failing the page', async () => {
-      const res = await request(app).get('/api/system/frontend').set('Authorization', ownerAuth);
-      expect(res.status).toBe(200);
-      expect(res.body.available).toBe(false);
-      expect(res.body.pageViews).toBeNull();
-    });
-  });
 });
 
