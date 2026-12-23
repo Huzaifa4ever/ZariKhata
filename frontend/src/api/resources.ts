@@ -374,62 +374,13 @@ export interface SystemSnapshot {
     diskFreeBytes: number | null;
     latestSizeBytes: number | null;
     retentionDays: number;
-    recent: Array<{
-      id: number; startedAt: string; label: string;
-      status: 'SUCCESS' | 'FAILED';
-      sizeBytes: number | null; durationMs: number | null; error: string | null;
-    }>;
   };
   server: {
-    uptimeSeconds: number; startedAt: string; nodeVersion: string;
-    processMemoryBytes: number; systemMemoryBytes: number; systemMemoryFreeBytes: number;
-    loadAverage1m: number; cpuCount: number;
-    disk: { totalBytes: number; freeBytes: number } | null;
-    version: { commit: string | null; subject: string | null; committedAt: string | null };
-    rateLimitPerMinute: number;
+    processMemoryBytes: number;
+    systemMemoryBytes: number;
+    systemMemoryFreeBytes: number;
   };
-  api: {
-    since: string;
-    totalSinceStart: number;
-    last24h: { total: number; ok: number; clientError: number; serverError: number; avgMs: number };
-    perHour: Array<{ hour: string; total: number; refused: number; failed: number }>;
-    topRoutes: Array<{ route: string; count: number; errors: number; avgMs: number; p95Ms: number }>;
-    slowestRoutes: Array<{ route: string; count: number; avgMs: number; p95Ms: number }>;
-  };
-  allowances: Array<{
-    name: string;
-    usedBytes: number | null;
-    limitLabel: string;
-    percentUsed: number | null;
-    note: string;
-  }>;
   generatedAt: string;
-}
-
-export interface SystemActivity {
-  sessions: Array<{
-    id: number;
-    userName: string;
-    userRole: string;
-    device: string;
-    ipAddress: string | null;
-    signedInAt: string;
-    expiresAt: string;
-    isCurrent: boolean;
-  }>;
-  audit: {
-    total: number;
-    rows: Array<{
-      id: number;
-      at: string;
-      label: string;
-      action: string;
-      entityType: string;
-      reference: string | null;
-      userName: string;
-      ipAddress: string | null;
-    }>;
-  };
 }
 
 export interface FrontendAnalytics {
@@ -445,6 +396,3 @@ export interface FrontendAnalytics {
 
 export const getSystemSnapshot = () => apiRequest<SystemSnapshot>('/api/system');
 export const getFrontendAnalytics = () => apiRequest<FrontendAnalytics>('/api/system/frontend');
-export const getSystemActivity = () => apiRequest<SystemActivity>('/api/system/activity');
-export const revokeSession = (id: number) =>
-  apiRequest<{ revoked: boolean }>(`/api/system/sessions/${id}`, { method: 'DELETE' });

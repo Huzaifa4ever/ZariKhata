@@ -104,23 +104,17 @@ Asia/Karachi.
 ## Data safety
 
 - **Settings > System** reports the state of the installation to the owner and
-  the super admin: when the last backup succeeded and how big it was, how much
-  data there is against the 50 GB allowance, what the API is being asked to do,
-  and which commit is actually running. Backups and the audit trail were both
-  being recorded faithfully and shown to nobody, which meant a backup job that
-  stopped would have gone unnoticed until a restore was needed.
-  Every figure there states its own limits: the request counters live in memory
-  and say when counting began, because a deploy starts them again, and page
-  views report themselves unavailable with a reason unless Cloudflare is
-  connected (`docs/CLOUDFLARE-ANALYTICS.md`) rather than showing a zero that
-  reads like "nobody visited". Backup size is counted from the folder on the
-  server, not by adding up every record ever written - retention deletes files
-  and the records outlive them, so the two answer different questions.
-- The same card lists **who is signed in** and lets a session be ended. A
-  password change does not close a session that is already open, so this is the
-  only way to put a lost phone or a departed employee out of the books. It also
-  surfaces the **audit trail**, which had been written on every deletion since
-  the beginning and shown nowhere.
+  the super admin, in four short cards: when the last backup succeeded and how
+  much is held on the server, how much data there is against the 50 GB
+  allowance, how many people are opening the app, and the server's memory.
+  Backups were being recorded faithfully and shown to nobody, which meant a
+  backup job that stopped would have gone unnoticed until a restore was needed.
+  Every figure states its own limits: backup size is counted from the folder on
+  the server rather than by adding up every record ever written (retention
+  deletes files and the records outlive them, so the two answer different
+  questions), and page views report themselves unavailable with a reason unless
+  Cloudflare is connected (`docs/CLOUDFLARE-ANALYTICS.md`) rather than showing a
+  zero that reads like "nobody visited".
 - Business data lives in MySQL HeatWave, which takes automatic backups.
   For a copy you control, see `backend/src/backup/` for `npm run backup` (mysqldump → gzip →
   checksum → retention policy) and `npm run restore` (safe by default:

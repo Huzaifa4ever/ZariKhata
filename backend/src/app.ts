@@ -29,7 +29,6 @@ import { taskRouter } from './modules/tasks/tasks.routes';
 import { reportRouter } from './modules/reports/reports.routes';
 import { dashboardRouter } from './modules/dashboard/dashboard.routes';
 import { systemRouter } from './modules/system/system.routes';
-import { requestMetricsMiddleware } from './lib/requestMetrics';
 
 export function createApp() {
   const app = express();
@@ -49,10 +48,6 @@ export function createApp() {
   if (env.NODE_ENV !== 'test') {
     app.use(pinoHttp({ redact: ['req.headers.authorization'] }));
   }
-  // Counts requests for the System card in Settings. Above the routes so it
-  // sees 404s and rate-limit rejections too - those are exactly the ones worth
-  // noticing - and it only reads the response, never changes it.
-  app.use(requestMetricsMiddleware);
 
   // Login is rate-limited to blunt credential-stuffing / brute force.
   const loginLimiter = rateLimit({
