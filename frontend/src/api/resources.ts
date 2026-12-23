@@ -370,7 +370,8 @@ export interface SystemSnapshot {
     nextRunLabel: string;
     successCount: number;
     failureCount: number;
-    totalSizeBytes: number;
+    onDisk: { fileCount: number; bytes: number } | null;
+    diskFreeBytes: number | null;
     latestSizeBytes: number | null;
     retentionDays: number;
     recent: Array<{
@@ -395,7 +396,40 @@ export interface SystemSnapshot {
     topRoutes: Array<{ route: string; count: number; errors: number; avgMs: number; p95Ms: number }>;
     slowestRoutes: Array<{ route: string; count: number; avgMs: number; p95Ms: number }>;
   };
+  allowances: Array<{
+    name: string;
+    usedBytes: number | null;
+    limitLabel: string;
+    percentUsed: number | null;
+    note: string;
+  }>;
   generatedAt: string;
+}
+
+export interface SystemActivity {
+  sessions: Array<{
+    id: number;
+    userName: string;
+    userRole: string;
+    device: string;
+    ipAddress: string | null;
+    signedInAt: string;
+    expiresAt: string;
+    isCurrent: boolean;
+  }>;
+  audit: {
+    total: number;
+    rows: Array<{
+      id: number;
+      at: string;
+      label: string;
+      action: string;
+      entityType: string;
+      reference: string | null;
+      userName: string;
+      ipAddress: string | null;
+    }>;
+  };
 }
 
 export interface FrontendAnalytics {
@@ -411,3 +445,6 @@ export interface FrontendAnalytics {
 
 export const getSystemSnapshot = () => apiRequest<SystemSnapshot>('/api/system');
 export const getFrontendAnalytics = () => apiRequest<FrontendAnalytics>('/api/system/frontend');
+export const getSystemActivity = () => apiRequest<SystemActivity>('/api/system/activity');
+export const revokeSession = (id: number) =>
+  apiRequest<{ revoked: boolean }>(`/api/system/sessions/${id}`, { method: 'DELETE' });

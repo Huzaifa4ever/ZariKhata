@@ -1,4 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as api from '../api/resources';
 import { formatBytes, formatDateTime, formatDuration, timeAgo } from '../lib/format';
 import { ErrorBanner } from './StatusBits';
@@ -37,9 +38,12 @@ export function SystemStatus() {
       <div className="settings-col">
         <BackupsCard backups={data.backups} />
         <DatabaseCard database={data.database} />
+        <SessionsCard />
+        <AuditCard />
       </div>
       <div className="settings-col">
         <ApiCard api={data.api} rateLimitPerMinute={data.server.rateLimitPerMinute} />
+        <AllowancesCard allowances={data.allowances} />
         <FrontendCard />
         <ServerCard server={data.server} />
       </div>
@@ -114,10 +118,27 @@ function BackupsCard({ backups }: { backups: api.SystemSnapshot['backups'] }) {
           <span>{formatBytes(backups.latestSizeBytes)}</span>
         </div>
         <div className="row-between">
-          <span>Copies kept</span>
+          <span>Held on the server now</span>
+          {/* Counted from the directory. Adding up every record ever written
+              would include the files retention has since deleted, and claim
+              roughly twice what is actually there. */}
           <span>
-            {backups.successCount}
-            {backups.failureCount > 0 && `, ${backups.failureCount} failed`} · {formatBytes(backups.totalSizeBytes)}
+            {backups.onDisk
+              ? `${backups.onDisk.fileCount} file${backups.onDisk.fileCount === 1 ? '' : 's'} · ${formatBytes(backups.onDisk.bytes)}`
+              : 'Could not read the backup folder'}
+          </span>
+        </div>
+        <div className="row-between">
+          <span>Room left for them</span>
+          <span>
+            {backups.diskFreeBytes === null ? '—' : `${formatBytes(backups.diskFreeBytes)} free on the disk`}
+          </span>
+        </div>
+        <div className="row-between">
+          <span>Recorded since the start</span>
+          <span>
+            {backups.successCount} good
+            {backups.failureCount > 0 && `, ${backups.failureCount} failed`}
           </span>
         </div>
       </div>
@@ -401,7 +422,8 @@ function FrontendCard() {
           <p className="muted" style={{ margin: 0, fontSize: 13 }}>
             The app is served by Cloudflare and only talks to this server once it has loaded, so
             page views cannot be counted here. Connecting Cloudflare Web Analytics is free and does
-            not add any tracking of individual people.
+            not add any tracking of individual people. There is a step-by-step guide in the project
+            at <span className="mono">docs/CLOUDFLARE-ANALYTICS.md</span>.
           </p>
         </>
       )}
@@ -528,6 +550,201 @@ function ServerCard({ server }: { server: api.SystemSnapshot['server'] }) {
         <span className="muted">Node</span>
         <span className="mono">{server.nodeVersion}</span>
       </div>
+    </div>
+  );
+}
+
+/* ───────────────────────── allowances ───────────────────────── */
+
+/**
+ * The ceilings this shop runs against, in one place.
+ *
+ * Four suppliers, four dashboards, and the answer is almost always "nowhere
+ * near it" - but that reassurance is the whole point, and it should be on the
+ * page rather than something somebody half-remembers. Where a service sets no
+ * limit the row says so plainly, which is a different thing from a limit we
+ * could not look up.
+ */
+function AllowancesCard({ allowances }: { allowances: api.SystemSnapshot['allowances'] }) {
+  return (
+    <div className="card">
+      <h3 style={{ marginTop: 0 }}>What the plans allow</h3>
+      <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>
+        Everything here runs on free tiers. These are their limits and what is used against them.
+      </p>
+
+      {allowances.map((a) => (
+        <div key={a.name} style={{ marginTop: 14 }}>
+          <div className="row-between" style={{ fontWeight: 600 }}>
+            <span>{a.name}</span>
+            <span>
+              {/* Scaled to its own size: 2.3 MB reads as 2.3 MB even when the
+                  ceiling beside it is in gigabytes. */}
+              {a.usedBytes !== null ? `${formatBytes(a.usedBytes)} of ` : ''}
+              {a.limitLabel}
+            </span>
+          </div>
+          {a.percentUsed !== null && (
+            <div className="bar-track">
+              <div className="bar-fill" style={{ width: `${Math.max(0.6, Math.min(100, a.percentUsed))}%` }} />
+            </div>
+          )}
+          <div className="muted" style={{ fontSize: 12.5, marginTop: 4 }}>{a.note}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ───────────────────────── sessions ───────────────────────── */
+
+/**
+ * Who can open the books right now.
+ *
+ * A password change does not close a session that is already open, so this
+ * list - and the ability to end one from here - is the only honest answer to
+ * "a phone was lost / somebody has left". The row for the browser you are
+ * using says so and cannot be ended by a stray click, because signing yourself
+ * out of a page about security is a poor way to learn what the button does.
+ */
+function SessionsCard() {
+  const qc = useQueryClient();
+  const [error, setError] = useState<string | null>(null);
+  const { data, isLoading } = useQuery({
+    queryKey: ['system', 'activity'],
+    queryFn: api.getSystemActivity,
+    refetchInterval: 60_000,
+  });
+
+  const revoke = useMutation({
+    mutationFn: api.revokeSession,
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['system', 'activity'] }),
+    onError: (e) => setError(e instanceof Error ? e.message : 'Could not end that session'),
+  });
+
+  return (
+    <div className="card">
+      <div className="row-between" style={{ marginBottom: 4 }}>
+        <h3 style={{ margin: 0 }}>Signed in now</h3>
+        {data && <span className="muted" style={{ fontSize: 12.5 }}>{data.sessions.length} open</span>}
+      </div>
+      <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>
+        Every browser currently able to open your books. Sessions end by themselves after 12 hours.
+        Changing a password does not close one that is already open — end it here.
+      </p>
+
+      {error && <ErrorBanner message={error} />}
+      {isLoading && <p className="muted" style={{ margin: 0 }}>Loading…</p>}
+
+      {data?.sessions.map((s) => (
+        <div
+          key={s.id}
+          className="row-between"
+          style={{ borderTop: '1px solid var(--border)', paddingTop: 10, marginTop: 10, alignItems: 'flex-start' }}
+        >
+          <span style={{ whiteSpace: 'normal' }}>
+            <strong>{s.userName}</strong>
+            {s.isCurrent && <span className="badge paid" style={{ marginLeft: 8 }}>This browser</span>}
+            <div className="muted" style={{ fontSize: 12.5 }}>
+              {s.device}
+              {s.ipAddress && ` · ${s.ipAddress}`}
+            </div>
+            <div className="muted" style={{ fontSize: 12.5 }}>
+              Signed in {timeAgo(s.signedInAt)} · ends {timeAgo(s.expiresAt)}
+            </div>
+          </span>
+          {!s.isCurrent && (
+            <button
+              type="button"
+              className="btn"
+              style={{ padding: '4px 10px', fontSize: 12.5 }}
+              disabled={revoke.isPending}
+              onClick={() => {
+                setError(null);
+                revoke.mutate(s.id);
+              }}
+            >
+              End
+            </button>
+          )}
+        </div>
+      ))}
+
+      {data && data.sessions.length === 0 && (
+        <p className="muted" style={{ marginBottom: 0 }}>Nobody is signed in.</p>
+      )}
+    </div>
+  );
+}
+
+/* ───────────────────────── audit trail ───────────────────────── */
+
+/**
+ * What has been done to the books.
+ *
+ * The log has been written on every delete and every sensitive action since
+ * the beginning and had no screen at all - a record nobody could read, which
+ * is barely a record. The contents of the deleted rows are deliberately left
+ * on the server: this list answers "what happened, by whom", and putting every
+ * deleted invoice's full contents on a settings page answers a question nobody
+ * asked.
+ */
+function AuditCard() {
+  const { data, isLoading } = useQuery({
+    queryKey: ['system', 'activity'],
+    queryFn: api.getSystemActivity,
+    refetchInterval: 60_000,
+  });
+
+  return (
+    <div className="card">
+      <div className="row-between" style={{ marginBottom: 4 }}>
+        <h3 style={{ margin: 0 }}>What has been done</h3>
+        {data && (
+          <span className="muted" style={{ fontSize: 12.5 }}>
+            {data.audit.total.toLocaleString()} recorded
+          </span>
+        )}
+      </div>
+      <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>
+        Deletions and other sensitive actions, newest first. This record cannot be edited from
+        inside the app.
+      </p>
+
+      {isLoading && <p className="muted" style={{ margin: 0 }}>Loading…</p>}
+
+      {data && data.audit.rows.length === 0 && (
+        <p className="muted" style={{ marginBottom: 0 }}>Nothing has been recorded yet.</p>
+      )}
+
+      {data && data.audit.rows.length > 0 && (
+        <div className="table-wrap">
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>What</th>
+                <th>Who</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.audit.rows.map((r) => (
+                <tr key={r.id}>
+                  <td style={{ whiteSpace: 'nowrap' }}>{r.at}</td>
+                  <td>
+                    {r.label}
+                    {r.reference && <span className="muted"> {r.reference}</span>}
+                  </td>
+                  <td>
+                    {r.userName}
+                    {r.ipAddress && <div className="muted" style={{ fontSize: 12 }}>{r.ipAddress}</div>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }

@@ -16,10 +16,9 @@ import { pipeline } from 'node:stream/promises';
 import { env } from '../config/env';
 import { prisma } from '../db/prisma';
 import { parseDatabaseUrl } from './dbUrl';
+import { BACKUP_DIR, RETENTION_DAILY_DAYS } from './backupDir';
 
-const BACKUP_DIR = process.env.BACKUP_DIR ?? path.resolve(__dirname, '../../../backups');
 const MYSQLDUMP_BIN = process.env.MYSQLDUMP_BIN ?? 'mysqldump';
-const RETENTION_DAILY_DAYS = 14;
 
 function timestampForFilename(d: Date): string {
   return d.toISOString().replace(/[:.]/g, '-');

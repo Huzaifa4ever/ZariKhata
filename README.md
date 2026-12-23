@@ -32,7 +32,7 @@ one inverted into the other - see `brand/README.md`.
 | `backend/` | Express + TypeScript + Prisma API. Business logic, auth, reports, backup/restore, tests. |
 | `frontend/` | React + Vite + TypeScript UI, deployed to Cloudflare Pages. |
 | `brand/` | Brand identity: the mark, colour scale, type stack, icon exports. See `brand/README.md`. |
-| `docs/` | `DEPLOYMENT.md` (deploying to Cloudflare Pages + Oracle Cloud). |
+| `docs/` | `DEPLOYMENT.md` (deploying to Cloudflare Pages + Oracle Cloud), `CLOUDFLARE-ANALYTICS.md` (connecting the page-view figures). |
 | `docker-compose.yml` | Local dev MySQL. Production uses Oracle MySQL HeatWave. |
 
 ## Local development setup
@@ -112,8 +112,15 @@ Asia/Karachi.
   Every figure there states its own limits: the request counters live in memory
   and say when counting began, because a deploy starts them again, and page
   views report themselves unavailable with a reason unless Cloudflare is
-  connected (see `CLOUDFLARE_*` in `backend/.env.example`) rather than showing
-  a zero that reads like "nobody visited".
+  connected (`docs/CLOUDFLARE-ANALYTICS.md`) rather than showing a zero that
+  reads like "nobody visited". Backup size is counted from the folder on the
+  server, not by adding up every record ever written - retention deletes files
+  and the records outlive them, so the two answer different questions.
+- The same card lists **who is signed in** and lets a session be ended. A
+  password change does not close a session that is already open, so this is the
+  only way to put a lost phone or a departed employee out of the books. It also
+  surfaces the **audit trail**, which had been written on every deletion since
+  the beginning and shown nowhere.
 - Business data lives in MySQL HeatWave, which takes automatic backups.
   For a copy you control, see `backend/src/backup/` for `npm run backup` (mysqldump → gzip →
   checksum → retention policy) and `npm run restore` (safe by default:

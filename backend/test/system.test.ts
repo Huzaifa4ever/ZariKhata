@@ -4,7 +4,13 @@ import { BackupStatus, UserRole } from '@prisma/client';
 import { app, getTestContext, uniqueSuffix, TestContext } from './helpers';
 import { prisma } from '../src/db/prisma';
 import { hashPassword } from '../src/lib/password';
-import { nextBackupRun } from '../src/modules/system/system.service';
+import {
+  nextBackupRun,
+  describeDevice,
+  describeAuditAction,
+  describeEntity,
+} from '../src/modules/system/system.service';
+import { measureBackupDir } from '../src/backup/backupDir';
 import {
   normaliseRoute,
   recordRequest,
@@ -211,12 +217,40 @@ describe('system information', () => {
       expect(res.body.database.growthBytesPerDay).toBeNull();
     });
 
-    it('ignores failed attempts when sizing what is actually stored', async () => {
+    it('counts failures separately from good copies', async () => {
       await record(30, BackupStatus.SUCCESS, 20_000);
       await record(6, BackupStatus.FAILED, null);
       const backups = await read();
-      expect(backups.totalSizeBytes).toBe(20_000);
+      expect(backups.successCount).toBe(1);
       expect(backups.failureCount).toBe(1);
+    });
+
+    it('reports what is on disk, not the sum of every record ever written', async () => {
+      // The bug this replaced: 61 records of ~20 KB were reported as "61
+      // copies, 851.7 KB kept" while retention had long since reduced the
+      // folder to 20 files and 366 KB. The owner was being told the server
+      // held more than twice what it had.
+      for (let i = 0; i < 40; i += 1) await record(24 * (i + 2), BackupStatus.SUCCESS, 20_000);
+
+      const backups = await read();
+      expect(backups.successCount).toBe(40); // the history is still the history
+      // and what is held now comes from the folder, which these rows never touched
+      expect(backups.onDisk === null || backups.onDisk.bytes < 40 * 20_000).toBe(true);
+    });
+
+    it('offers room left on the disk, so the size has something to mean', async () => {
+      await record(5, BackupStatus.SUCCESS);
+      const backups = await read();
+      expect(backups.diskFreeBytes === null || backups.diskFreeBytes > 0).toBe(true);
+    });
+  });
+
+  describe('measuring the backup folder', () => {
+    it('says it could not look rather than reporting an empty folder', async () => {
+      // A folder the service user cannot read is a permissions problem. If it
+      // came back as zero it would be indistinguishable from "no backups" -
+      // and the owner would be chasing the wrong fault.
+      expect(await measureBackupDir('/definitely/not/a/real/path')).toBeNull();
     });
   });
 
@@ -237,6 +271,256 @@ describe('system information', () => {
       // 20:30 UTC on the 22nd = 01:30 PKT on the 23rd. 2am is half an hour off.
       const next = nextBackupRun(new Date('2026-12-22T20:30:00Z'));
       expect(next.toISOString()).toBe('2026-12-22T21:00:00.000Z');
+    });
+  });
+
+  /* ───────────────────── sessions and the audit trail ───────────────────── */
+
+  describe('who is signed in', () => {
+    it('is owner and super admin only, like the rest of the card', async () => {
+      expect((await request(app).get('/api/system/activity')).status).toBe(401);
+      expect((await request(app).get('/api/system/activity').set('Authorization', staffAuth)).status).toBe(403);
+      expect((await request(app).get('/api/system/activity').set('Authorization', ownerAuth)).status).toBe(200);
+    });
+
+    it('lists the open sessions and marks the one asking', async () => {
+      const { body } = await request(app).get('/api/system/activity').set('Authorization', ownerAuth);
+      const current = body.sessions.filter((s: { isCurrent: boolean }) => s.isCurrent);
+      // Exactly one, and it is the owner's: the browser holding this token.
+      expect(current).toHaveLength(1);
+      expect(current[0].userName).toBe('Test Owner');
+    });
+
+    it('never hands out the token, only the fact that a session exists', async () => {
+      const { body } = await request(app).get('/api/system/activity').set('Authorization', ownerAuth);
+      const serialised = JSON.stringify(body);
+      expect(serialised).not.toMatch(/tokenHash/);
+      // and the live token itself must not appear anywhere in the response
+      expect(serialised).not.toContain(ctx.token);
+    });
+
+    it('shows only this shop\u2019s sessions, never another business\u2019s', async () => {
+      const other = await prisma.business.create({ data: { name: `Other Shop ${uniqueSuffix()}` } });
+      const otherUser = await prisma.user.create({
+        data: {
+          businessId: other.id,
+          name: 'Someone Else',
+          username: `other-${uniqueSuffix()}`,
+          passwordHash: await hashPassword('OtherPassword123!'),
+          role: UserRole.OWNER,
+        },
+      });
+      const otherSession = await prisma.session.create({
+        data: {
+          userId: otherUser.id,
+          tokenHash: `hash-${uniqueSuffix()}`,
+          expiresAt: new Date(Date.now() + 3_600_000),
+        },
+      });
+
+      const { body } = await request(app).get('/api/system/activity').set('Authorization', ownerAuth);
+      expect(body.sessions.map((s: { userName: string }) => s.userName)).not.toContain('Someone Else');
+
+      // and it cannot be ended from here either
+      const revoke = await request(app)
+        .delete(`/api/system/sessions/${otherSession.id}`)
+        .set('Authorization', ownerAuth);
+      expect(revoke.status).toBe(404);
+      expect(await prisma.session.findUnique({ where: { id: otherSession.id } })).not.toBeNull();
+
+      await prisma.session.delete({ where: { id: otherSession.id } });
+      await prisma.user.delete({ where: { id: otherUser.id } });
+      await prisma.business.delete({ where: { id: other.id } });
+    });
+
+    it('ends a session and stops its token working', async () => {
+      const staffUsername = `revoke-me-${uniqueSuffix()}`;
+      await prisma.user.create({
+        data: {
+          businessId: ctx.businessId,
+          name: 'Temporary Staff',
+          username: staffUsername,
+          passwordHash: await hashPassword('TempPassword123!'),
+          role: UserRole.EMPLOYEE,
+        },
+      });
+      const login = await request(app)
+        .post('/api/auth/login')
+        .send({ username: staffUsername, password: 'TempPassword123!' });
+      const theirToken = login.body.token;
+
+      // The token works to begin with.
+      expect((await request(app).get('/api/users/me').set('Authorization', `Bearer ${theirToken}`)).status).toBe(200);
+
+      const { body } = await request(app).get('/api/system/activity').set('Authorization', ownerAuth);
+      const theirs = body.sessions.find((s: { userName: string }) => s.userName === 'Temporary Staff');
+      expect(theirs).toBeDefined();
+
+      const revoked = await request(app)
+        .delete(`/api/system/sessions/${theirs.id}`)
+        .set('Authorization', ownerAuth);
+      expect(revoked.status).toBe(200);
+
+      // and now it does not. This is the whole point of the button.
+      expect((await request(app).get('/api/users/me').set('Authorization', `Bearer ${theirToken}`)).status).toBe(401);
+    });
+
+    it('writes ending someone\u2019s session to the audit log', async () => {
+      const before = await prisma.auditLog.count({
+        where: { businessId: ctx.businessId, action: 'REVOKE_SESSION' },
+      });
+      expect(before).toBeGreaterThan(0); // from the test above
+    });
+
+    it('refuses to end a session that does not exist', async () => {
+      const res = await request(app).delete('/api/system/sessions/99999999').set('Authorization', ownerAuth);
+      expect(res.status).toBe(404);
+    });
+  });
+
+  describe('the audit trail', () => {
+    it('reports what happened without emptying the deleted records onto the page', async () => {
+      const { body } = await request(app).get('/api/system/activity').set('Authorization', ownerAuth);
+      expect(body.audit.total).toBeGreaterThan(0);
+      // beforeData holds a whole copy of every deleted invoice. Saying that
+      // something was deleted is the question; reprinting its contents on a
+      // settings page is not.
+      const serialised = JSON.stringify(body.audit);
+      expect(serialised).not.toMatch(/beforeData|afterData/);
+    });
+
+    it('puts the newest first and names who did it', async () => {
+      const { body } = await request(app).get('/api/system/activity').set('Authorization', ownerAuth);
+      const [newest] = body.audit.rows;
+      expect(newest.userName).toBeTruthy();
+      expect(newest.label).toBeTruthy();
+    });
+
+    it('survives a user having been removed since', async () => {
+      // userId is nullable on AuditLog precisely so the trail outlives the
+      // person. The page must not break on it.
+      const orphan = await prisma.auditLog.create({
+        data: {
+          businessId: ctx.businessId,
+          userId: null,
+          action: 'DELETE',
+          entityType: 'Expense',
+          entityId: 1,
+        },
+      });
+      const { body } = await request(app).get('/api/system/activity').set('Authorization', ownerAuth);
+      const row = body.audit.rows.find((r: { id: number }) => r.id === orphan.id);
+      expect(row.userName).toBe('Removed user');
+      await prisma.auditLog.delete({ where: { id: orphan.id } });
+    });
+  });
+
+  describe('putting the audit codes into words', () => {
+    it('reads as a sentence rather than a stored constant', () => {
+      // What it printed before this existed: "LOGIN user #1".
+      expect(describeAuditAction('LOGIN', 'User')).toBe('Signed in');
+      expect(describeAuditAction('LOGOUT', 'User')).toBe('Signed out');
+      expect(describeAuditAction('DELETE', 'Purchase')).toBe('Deleted purchase');
+      expect(describeAuditAction('CREATE', 'SupplierPayment')).toBe('Created supplier payment');
+      expect(describeAuditAction('UPDATE', 'PurchaseReceipt')).toBe('Changed delivery');
+    });
+
+    it('uses the words the shop uses, not the table names', () => {
+      expect(describeEntity('Sale')).toBe('sales invoice');
+      expect(describeEntity('Supplier')).toBe('company');
+      expect(describeEntity('PurchaseReceipt')).toBe('delivery');
+      expect(describeEntity('EmployeeAdvance')).toBe('employee advance');
+    });
+
+    it('covers every action the code actually writes', () => {
+      // If a new action is added without a phrase, this fails here rather than
+      // appearing as a shouty constant on the owner's settings page.
+      const written = [
+        'ADJUST', 'APPLY_CREDIT', 'CREATE', 'DELETE', 'LOGIN', 'LOGIN_SUPER_ADMIN',
+        'LOGOUT', 'PASSWORD_RECOVERED', 'RECOVERY_CODE_ISSUED', 'RESET_BOOKS',
+        'REVOKE_SESSION', 'STOCK_ADJUSTMENT', 'SUPER_ADMIN_CREATED',
+        'SUPER_ADMIN_PASSWORD_ROTATED', 'UPDATE',
+      ];
+      for (const action of written) {
+        expect(describeAuditAction(action, 'Product')).not.toBe(action);
+      }
+    });
+
+    it('leaves an unmapped code visible rather than inventing a phrase for it', () => {
+      expect(describeAuditAction('SOMETHING_NEW', 'Product')).toBe('SOMETHING_NEW');
+    });
+
+    it('drops the id where it points at the person, not a document', async () => {
+      const { body } = await request(app).get('/api/system/activity').set('Authorization', ownerAuth);
+      for (const row of body.audit.rows) {
+        if (row.label === 'Signed in' || row.label === 'Signed out') {
+          expect(row.reference).toBeNull();
+        }
+      }
+    });
+  });
+
+  describe('describing a browser from its user-agent', () => {
+    it('picks the most specific claim, because they all impersonate each other', () => {
+      // Opera's string contains Chrome AND Safari; Edge's contains Chrome.
+      // Testing in the wrong order makes everything read as Chrome.
+      const opera = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 OPR/142.0.0.0';
+      expect(describeDevice(opera)).toBe('Opera on Linux');
+
+      const edge = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36 Edg/120.0';
+      expect(describeDevice(edge)).toBe('Edge on Windows');
+
+      const chrome = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36';
+      expect(describeDevice(chrome)).toBe('Chrome on Windows');
+
+      const safari = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15';
+      expect(describeDevice(safari)).toBe('Safari on Mac');
+    });
+
+    it('recognises the phone a shopkeeper would actually be holding', () => {
+      const android = 'Mozilla/5.0 (Linux; Android 13; SM-A136U) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36';
+      expect(describeDevice(android)).toBe('Chrome on Android');
+    });
+
+    it('says it does not know rather than guessing', () => {
+      expect(describeDevice(null)).toBe('Unknown device');
+      expect(describeDevice('curl/8.0')).toBe('Browser');
+    });
+  });
+
+  /* ───────────────────── allowances ───────────────────── */
+
+  describe('what the plans allow', () => {
+    it('states a ceiling for every line, even the ones with none', async () => {
+      const { body } = await request(app).get('/api/system').set('Authorization', ownerAuth);
+      expect(body.allowances.length).toBeGreaterThan(0);
+      for (const a of body.allowances) {
+        expect(a.limitLabel).toBeTruthy();
+        expect(a.note).toBeTruthy();
+      }
+    });
+
+    it('distinguishes "no limit" from a limit it failed to look up', async () => {
+      const { body } = await request(app).get('/api/system').set('Authorization', ownerAuth);
+      const requests = body.allowances.find((a: { name: string }) => a.name === 'Requests to the app');
+      expect(requests.limitLabel).toBe('No limit');
+      // No percentage, because there is no denominator - not a zero bar.
+      expect(requests.percentUsed).toBeNull();
+    });
+
+    it('draws a bar only where both sides of the fraction are known', async () => {
+      const { body } = await request(app).get('/api/system').set('Authorization', ownerAuth);
+      for (const a of body.allowances) {
+        if (a.percentUsed !== null) expect(a.usedBytes).not.toBeNull();
+      }
+    });
+
+    it('hands over raw bytes, so a few megabytes do not render as "0.00 GB"', async () => {
+      const { body } = await request(app).get('/api/system').set('Authorization', ownerAuth);
+      const db = body.allowances.find((a: { name: string }) => a.name === 'Database storage');
+      // A number the page can scale for itself, not a pre-rounded string.
+      expect(db.usedBytes === null || typeof db.usedBytes === 'number').toBe(true);
+      expect(db.used).toBeUndefined();
     });
   });
 

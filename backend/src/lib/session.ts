@@ -11,6 +11,15 @@ import { prisma } from '../db/prisma';
 // it expires, and logout revokes it server-side immediately.
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 
+/**
+ * Exported so the System card can mark which of the listed sessions belongs to
+ * the browser doing the asking. The hash is what is stored; the token itself
+ * never leaves the client, and nothing here can turn one back into the other.
+ */
+export function hashSessionToken(token: string): string {
+  return hashToken(token);
+}
+
 function hashToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
