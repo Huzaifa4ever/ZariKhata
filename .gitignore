@@ -52,3 +52,15 @@ Thumbs.db
 # Only the top-level README ships. Everything else stays local.
 *.md
 !/README.md
+
+# ---- playwright ----
+# Reports and traces are run artefacts. e2e/.auth holds a real session token
+# from the local dev database and must never be committed.
+#
+# The leading **/ matters: these live under frontend/, and a pattern
+# containing a slash is anchored to this file's directory, so plain
+# "e2e/.auth/" silently matched nothing and the token file was staged.
+**/playwright-report/
+**/test-results/
+**/blob-report/
+**/e2e/.auth/

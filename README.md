@@ -92,6 +92,16 @@ npm run test:backend    # API + accounting, against an auto-migrated zarikhata_t
 npm run test:frontend   # browser logic and components, in jsdom - no database needed
 ```
 
+Layout is checked separately, in a real browser:
+
+```bash
+npm run test:e2e        # every page at eight widths, 320px to 1920px
+```
+
+It starts the dev servers itself (reusing them if they are already running),
+signs in once, and needs the local MySQL up. The first run downloads Chromium:
+`npx playwright install chromium`.
+
 The backend suite covers the accounting: balances, allocations, stock and the
 rules that keep them consistent. The frontend suite exists because the server
 cannot catch everything the browser gets wrong - it faithfully stores whatever
@@ -100,6 +110,15 @@ wrong timezone, reaches production unchallenged. It therefore concentrates on
 the arithmetic and date handling behind the forms, and runs with `TZ=UTC`
 pinned so a timezone bug cannot hide behind the local clock agreeing with
 Asia/Karachi.
+
+The Playwright suite exists because neither of the other two can see a layout.
+jsdom has no layout engine, so it cannot tell you a button has been rendered
+past the right edge of a phone screen - which is how the Reports period picker
+shipped with its "Custom..." option unreachable on any phone narrower than
+about 420px, while types checked and every test passed. It asserts two things
+on every page at eight widths: that the page never scrolls sideways, and that
+no control ends up off the side of the screen, with only table cells and the
+phone's navigation strip exempt.
 
 ## Data safety
 
