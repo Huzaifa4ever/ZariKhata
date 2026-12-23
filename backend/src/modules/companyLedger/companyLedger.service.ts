@@ -19,7 +19,12 @@ import { DocumentStatus, LedgerDirection, PartyType, Prisma } from '@prisma/clie
 import { prisma } from '../../db/prisma';
 import { runInTransaction } from '../../lib/db';
 import { recordLedgerEntry } from '../../lib/ledger';
-import { getSupplierPosition, listUnappliedPayments, applyCreditToPurchase } from '../../lib/supplierCredit';
+import {
+  getSupplierPosition,
+  getSupplierPositions,
+  listUnappliedPayments,
+  applyCreditToPurchase,
+} from '../../lib/supplierCredit';
 import { writeAuditLog } from '../../lib/audit';
 import { AppError } from '../../lib/errors';
 import { parseBusinessDate, formatBusinessDate } from '../../lib/dates';
@@ -54,48 +59,81 @@ export interface CompanyLedgerFilters {
  * this company" is a question about today, and a date-filtered balance is a
  * number nobody can act on. The date range narrows the statement, not this.
  */
+/**
+ * Every company with its position, in a fixed number of queries.
+ *
+ * This used to call `getSupplierPosition` inside the map, plus three more
+ * lookups per row - about ten queries per company, so the page got slower in
+ * direct proportion to how many companies the shop had. It is nine queries
+ * now whether there is one company or a thousand.
+ *
+ * Note what is and is not filtered, because the two purchase aggregates are
+ * deliberately different: the money total excludes VOID invoices, while
+ * "last purchase" does not. A voided invoice is not money owed, but it is
+ * still the last time an order was placed with that company, and the column
+ * is answering "when did we last deal with them".
+ */
 export async function listCompanies(businessId: number, q?: string) {
   const suppliers = await prisma.supplier.findMany({
     where: { businessId, ...(q ? { name: { contains: q } } : {}) },
     orderBy: { name: 'asc' },
   });
+  if (suppliers.length === 0) return [];
 
-  return Promise.all(
-    suppliers.map(async (supplier) => {
-      const position = await getSupplierPosition(prisma, businessId, supplier.id);
-      const [expenses, lastPurchase, lastPayment] = await Promise.all([
-        prisma.expense.aggregate({ where: { businessId, supplierId: supplier.id }, _sum: { amount: true } }),
-        prisma.purchase.findFirst({
-          where: { businessId, supplierId: supplier.id },
-          orderBy: { invoiceDate: 'desc' },
-          select: { invoiceDate: true },
-        }),
-        prisma.supplierPayment.findFirst({
-          where: { businessId, supplierId: supplier.id },
-          orderBy: { paymentDate: 'desc' },
-          select: { paymentDate: true },
-        }),
-      ]);
+  const supplierId = { in: suppliers.map((s) => s.id) };
 
-      return {
-        id: supplier.id,
-        name: supplier.name,
-        phone: supplier.phone,
-        address: supplier.address,
-        isActive: supplier.isActive,
-        openingBalance: position.openingBalance.toFixed(2),
-        totalPurchases: position.totalPurchased.toFixed(2),
-        totalPayments: position.totalPaid.toFixed(2),
-        outstanding: position.outstanding.toFixed(2),
-        creditBalance: position.creditBalance.toFixed(2),
-        unappliedPayments: position.unappliedPayments.toFixed(2),
-        /** Operating costs about this company. Never part of the balance. */
-        relatedExpenses: new Decimal(expenses._sum.amount?.toString() ?? 0).toFixed(2),
-        lastPurchaseDate: lastPurchase ? formatBusinessDate(lastPurchase.invoiceDate) : null,
-        lastPaymentDate: lastPayment ? formatBusinessDate(lastPayment.paymentDate) : null,
-      };
+  const [positions, expenses, lastPurchases, lastPayments] = await Promise.all([
+    getSupplierPositions(prisma, businessId, suppliers),
+    prisma.expense.groupBy({
+      by: ['supplierId'],
+      where: { businessId, supplierId },
+      _sum: { amount: true },
     }),
+    prisma.purchase.groupBy({
+      by: ['supplierId'],
+      where: { businessId, supplierId },
+      _max: { invoiceDate: true },
+    }),
+    prisma.supplierPayment.groupBy({
+      by: ['supplierId'],
+      where: { businessId, supplierId },
+      _max: { paymentDate: true },
+    }),
+  ]);
+
+  const expensesBy = new Map(
+    expenses.flatMap((e) => (e.supplierId === null ? [] : [[e.supplierId, e._sum.amount] as const])),
   );
+  const lastPurchaseBy = new Map(
+    lastPurchases.flatMap((p) => (p.supplierId === null ? [] : [[p.supplierId, p._max.invoiceDate] as const])),
+  );
+  const lastPaymentBy = new Map(
+    lastPayments.flatMap((p) => (p.supplierId === null ? [] : [[p.supplierId, p._max.paymentDate] as const])),
+  );
+
+  return suppliers.map((supplier) => {
+    const position = positions.get(supplier.id)!;
+    const lastPurchase = lastPurchaseBy.get(supplier.id) ?? null;
+    const lastPayment = lastPaymentBy.get(supplier.id) ?? null;
+
+    return {
+      id: supplier.id,
+      name: supplier.name,
+      phone: supplier.phone,
+      address: supplier.address,
+      isActive: supplier.isActive,
+      openingBalance: position.openingBalance.toFixed(2),
+      totalPurchases: position.totalPurchased.toFixed(2),
+      totalPayments: position.totalPaid.toFixed(2),
+      outstanding: position.outstanding.toFixed(2),
+      creditBalance: position.creditBalance.toFixed(2),
+      unappliedPayments: position.unappliedPayments.toFixed(2),
+      /** Operating costs about this company. Never part of the balance. */
+      relatedExpenses: new Decimal(expensesBy.get(supplier.id)?.toString() ?? 0).toFixed(2),
+      lastPurchaseDate: lastPurchase ? formatBusinessDate(lastPurchase) : null,
+      lastPaymentDate: lastPayment ? formatBusinessDate(lastPayment) : null,
+    };
+  });
 }
 
 /** The position alone - no statement, no invoices, no expenses. */

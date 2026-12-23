@@ -27,7 +27,7 @@
  * way to "apply" an advance - would pay the company twice in the books while
  * the drawer only emptied once.
  */
-import { DocumentStatus, Prisma } from '@prisma/client';
+import { DocumentStatus, LedgerDirection, PartyType, Prisma } from '@prisma/client';
 import type { Tx } from '../db/prisma';
 import { getSupplierBalance } from './ledger';
 import { deriveStatusFromBalance } from './invoiceStatus';
@@ -116,6 +116,126 @@ export async function getSupplierPosition(
     totalPaid: new Decimal(paid._sum.amount?.toString() ?? 0),
     openingBalance: new Decimal(supplier.openingBalance.toString()),
   };
+}
+
+/**
+ * The same position, for many companies at once.
+ *
+ * `getSupplierPosition` costs about seven queries, which is the right shape
+ * when one company is on screen and quite the wrong one for a list: the
+ * Company Ledger page ran it in a loop, so its cost grew in step with the
+ * number of companies the shop had. At 781 companies the page took over twenty
+ * seconds.
+ *
+ * This answers the identical question in a fixed five queries however many
+ * companies there are. The arithmetic below is deliberately a line-for-line
+ * restatement of the single-company version rather than an improved one -
+ * these are supplier payables and advance credit, and the two must not drift.
+ * `supplierPositionsMatch` in the test suite asserts exactly that, company by
+ * company, so a change to either has to be made to both.
+ */
+export async function getSupplierPositions(
+  tx: Tx,
+  businessId: number,
+  suppliers: Array<{ id: number; openingBalance: Prisma.Decimal }>,
+): Promise<Map<number, SupplierPosition>> {
+  const positions = new Map<number, SupplierPosition>();
+  if (suppliers.length === 0) return positions;
+
+  const supplierId = { in: suppliers.map((s) => s.id) };
+
+  const [ledger, purchased, paid, payments, allocations] = await Promise.all([
+    // Covered by the [businessId, partyType, supplierId] index.
+    tx.ledgerEntry.groupBy({
+      by: ['supplierId', 'direction'],
+      where: { businessId, partyType: PartyType.SUPPLIER, supplierId },
+      _sum: { amount: true },
+    }),
+    tx.purchase.groupBy({
+      by: ['supplierId'],
+      where: { businessId, supplierId, status: { not: DocumentStatus.VOID } },
+      _sum: { total: true },
+    }),
+    tx.supplierPayment.groupBy({
+      by: ['supplierId'],
+      where: { businessId, supplierId },
+      _sum: { amount: true },
+    }),
+    // Unapplied money has to be worked out payment by payment, because a
+    // payment that is over-allocated must contribute nothing rather than a
+    // negative - summing both sides per company would quietly net them off.
+    tx.supplierPayment.findMany({
+      where: { businessId, supplierId },
+      select: { id: true, supplierId: true, amount: true },
+    }),
+    tx.supplierPaymentAllocation.groupBy({
+      by: ['supplierPaymentId'],
+      where: { supplierPayment: { businessId, supplierId } },
+      _sum: { allocatedAmount: true },
+    }),
+  ]);
+
+  const sumsOf = <T extends { _sum: Record<string, Prisma.Decimal | null> }>(
+    rows: Array<T & { supplierId: number | null }>,
+    field: string,
+  ) => {
+    const map = new Map<number, Prisma.Decimal>();
+    for (const row of rows) {
+      if (row.supplierId === null) continue;
+      map.set(row.supplierId, new Decimal(row._sum[field]?.toString() ?? 0));
+    }
+    return map;
+  };
+
+  const debits = new Map<number, Prisma.Decimal>();
+  const credits = new Map<number, Prisma.Decimal>();
+  for (const row of ledger) {
+    if (row.supplierId === null) continue;
+    const into = row.direction === LedgerDirection.DEBIT ? debits : credits;
+    into.set(row.supplierId, new Decimal(row._sum.amount?.toString() ?? 0));
+  }
+
+  const purchasedBy = sumsOf(purchased, 'total');
+  const paidBy = sumsOf(paid, 'amount');
+
+  const allocatedByPayment = new Map<number, Prisma.Decimal>();
+  for (const row of allocations) {
+    allocatedByPayment.set(
+      row.supplierPaymentId,
+      new Decimal(row._sum.allocatedAmount?.toString() ?? 0),
+    );
+  }
+
+  const unappliedBy = new Map<number, Prisma.Decimal>();
+  for (const payment of payments) {
+    const allocated = allocatedByPayment.get(payment.id) ?? new Decimal(0);
+    const loose = new Decimal(payment.amount.toString()).minus(allocated);
+    if (loose.lte(0)) continue; // matches listUnappliedPayments, which filters before summing
+    unappliedBy.set(
+      payment.supplierId,
+      (unappliedBy.get(payment.supplierId) ?? new Decimal(0)).plus(loose),
+    );
+  }
+
+  const zero = () => new Decimal(0);
+  for (const supplier of suppliers) {
+    const openingBalance = new Decimal(supplier.openingBalance.toString());
+    const balance = openingBalance
+      .plus(debits.get(supplier.id) ?? zero())
+      .minus(credits.get(supplier.id) ?? zero());
+
+    positions.set(supplier.id, {
+      balance,
+      outstanding: Decimal.max(zero(), balance),
+      creditBalance: Decimal.max(zero(), balance.negated()),
+      unappliedPayments: unappliedBy.get(supplier.id) ?? zero(),
+      totalPurchased: purchasedBy.get(supplier.id) ?? zero(),
+      totalPaid: paidBy.get(supplier.id) ?? zero(),
+      openingBalance,
+    });
+  }
+
+  return positions;
 }
 
 export interface AppliedCredit {
