@@ -344,3 +344,70 @@ export const getDashboardTrend = (params: { from: string; to: string; bucket?: '
 export const getSetupStatus = () => apiRequest<{ needsSetup: boolean }>('/api/setup/status');
 export const performSetup = (data: { shopName: string; ownerName: string; username: string; password: string }) =>
   apiRequest<{ token: string; user: User }>('/api/setup', { method: 'POST', body: data });
+
+// --- system (owner and super admin: how the installation itself is doing) ---
+export interface SystemSnapshot {
+  database: {
+    sizeBytes: number | null;
+    allowanceBytes: number;
+    tableCount: number | null;
+    records: {
+      sales: number; purchases: number; products: number; farmers: number;
+      suppliers: number; expenses: number; payments: number;
+      ledgerEntries: number; stockMovements: number;
+      accountTransactions: number; auditEntries: number;
+    };
+    totalRecords: number;
+    growthBytesPerDay: number | null;
+  };
+  backups: {
+    lastSuccessAt: string | null;
+    lastSuccessLabel: string | null;
+    hoursSinceLastSuccess: number | null;
+    lastAttempt: { at: string; status: 'SUCCESS' | 'FAILED'; error: string | null } | null;
+    health: 'healthy' | 'stale' | 'failing' | 'none';
+    nextRunAt: string;
+    nextRunLabel: string;
+    successCount: number;
+    failureCount: number;
+    totalSizeBytes: number;
+    latestSizeBytes: number | null;
+    retentionDays: number;
+    recent: Array<{
+      id: number; startedAt: string; label: string;
+      status: 'SUCCESS' | 'FAILED';
+      sizeBytes: number | null; durationMs: number | null; error: string | null;
+    }>;
+  };
+  server: {
+    uptimeSeconds: number; startedAt: string; nodeVersion: string;
+    processMemoryBytes: number; systemMemoryBytes: number; systemMemoryFreeBytes: number;
+    loadAverage1m: number; cpuCount: number;
+    disk: { totalBytes: number; freeBytes: number } | null;
+    version: { commit: string | null; subject: string | null; committedAt: string | null };
+    rateLimitPerMinute: number;
+  };
+  api: {
+    since: string;
+    totalSinceStart: number;
+    last24h: { total: number; ok: number; clientError: number; serverError: number; avgMs: number };
+    perHour: Array<{ hour: string; total: number; refused: number; failed: number }>;
+    topRoutes: Array<{ route: string; count: number; errors: number; avgMs: number; p95Ms: number }>;
+    slowestRoutes: Array<{ route: string; count: number; avgMs: number; p95Ms: number }>;
+  };
+  generatedAt: string;
+}
+
+export interface FrontendAnalytics {
+  available: boolean;
+  reason: string | null;
+  source: string;
+  periodDays: number;
+  pageViews: number | null;
+  visits: number | null;
+  perDay: Array<{ date: string; pageViews: number; visits: number }>;
+  fetchedAt: string | null;
+}
+
+export const getSystemSnapshot = () => apiRequest<SystemSnapshot>('/api/system');
+export const getFrontendAnalytics = () => apiRequest<FrontendAnalytics>('/api/system/frontend');

@@ -5,9 +5,13 @@ import { LoadingState, ErrorBanner } from '../components/StatusBits';
 import { useAdminMode } from '../admin/AdminMode';
 import { Logo } from '../components/Logo';
 import { IconAlert } from '../components/icons';
+import { SystemStatus } from '../components/SystemStatus';
+import { useAuth } from '../auth/AuthContext';
+import { hasOwnerPowers } from '../api/types';
 
 export function SettingsPage() {
   const qc = useQueryClient();
+  const { user } = useAuth();
   const { data, isLoading } = useQuery({ queryKey: ['business'], queryFn: api.getBusiness });
   const [form, setForm] = useState({
     name: '', address: '', phone: '',
@@ -133,6 +137,22 @@ export function SettingsPage() {
         <PrintingCard business={data} />
       </div>
       </div>
+
+      {/* Owner and super admin only - session counts, server internals and
+          the deployed build are not a counter assistant's business. The
+          backend enforces the same rule; this only decides what is drawn. */}
+      {hasOwnerPowers(user) && (
+        <div style={{ marginTop: 30 }}>
+          <div className="section-head" style={{ marginBottom: 14 }}>
+            <h2>System</h2>
+            <p className="subtitle" style={{ marginBottom: 0 }}>
+              Whether your backups are running, how much data there is, and how the server is
+              coping. Nothing here changes anything - it is all read-only.
+            </p>
+          </div>
+          <SystemStatus />
+        </div>
+      )}
     </div>
   );
 }

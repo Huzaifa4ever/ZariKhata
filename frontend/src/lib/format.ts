@@ -102,3 +102,64 @@ export function percentageOf(amount: number, percent: number): number {
   if (amount <= 0 || percent <= 0) return 0;
   return Math.round(amount * Math.min(percent, 100)) / 100;
 }
+
+/**
+ * A size in bytes, written the way a person would say it.
+ *
+ * Deliberately 1024-based and labelled KB/MB/GB, matching what `df` and the
+ * backup log print - the figures on the System card should agree with what
+ * somebody sees if they ever look at the server itself.
+ */
+export function formatBytes(bytes: number | null | undefined, decimals = 1): string {
+  if (bytes === null || bytes === undefined || !Number.isFinite(bytes)) return '—';
+  if (bytes < 0) return '—';
+  if (bytes === 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+  const value = bytes / 1024 ** i;
+  // No point in "1.0 B"; whole bytes are whole.
+  const places = i === 0 ? 0 : decimals;
+  return `${value.toFixed(places)} ${units[i]}`;
+}
+
+/**
+ * A span of seconds as "3 days, 4 hours".
+ *
+ * Two units at most. "55 days, 22 hours, 22 minutes, 9 seconds" is not more
+ * informative than "55 days, 22 hours" - it is just harder to read.
+ */
+export function formatDuration(seconds: number | null | undefined, maxUnits = 2): string {
+  if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds < 0) return '—';
+  const s = Math.floor(seconds);
+  if (s < 60) return `${s} second${s === 1 ? '' : 's'}`;
+
+  const parts: string[] = [];
+  const units: Array<[string, number]> = [['day', 86400], ['hour', 3600], ['minute', 60]];
+  let remaining = s;
+  for (const [name, size] of units) {
+    const n = Math.floor(remaining / size);
+    if (n > 0) {
+      parts.push(`${n} ${name}${n === 1 ? '' : 's'}`);
+      remaining -= n * size;
+    }
+    if (parts.length >= maxUnits) break;
+  }
+  return parts.join(', ');
+}
+
+/**
+ * How long ago something happened, for timestamps where the exact instant
+ * matters less than whether it was recent. The exact time is shown alongside
+ * wherever this is used - this is the glance, not the record.
+ */
+export function timeAgo(value: string | number | Date | undefined | null, now = Date.now()): string {
+  if (value === null || value === undefined || value === '') return '—';
+  const then = new Date(value).getTime();
+  if (Number.isNaN(then)) return '—';
+  const seconds = (now - then) / 1000;
+  // One unit only. At a glance "14 hours ago" is the answer; the exact
+  // timestamp is printed next to it wherever this is used.
+  if (seconds < 0) return `in ${formatDuration(-seconds, 1)}`;
+  if (seconds < 60) return 'just now';
+  return `${formatDuration(seconds, 1)} ago`;
+}

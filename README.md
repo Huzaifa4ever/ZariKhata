@@ -103,6 +103,17 @@ Asia/Karachi.
 
 ## Data safety
 
+- **Settings > System** reports the state of the installation to the owner and
+  the super admin: when the last backup succeeded and how big it was, how much
+  data there is against the 50 GB allowance, what the API is being asked to do,
+  and which commit is actually running. Backups and the audit trail were both
+  being recorded faithfully and shown to nobody, which meant a backup job that
+  stopped would have gone unnoticed until a restore was needed.
+  Every figure there states its own limits: the request counters live in memory
+  and say when counting began, because a deploy starts them again, and page
+  views report themselves unavailable with a reason unless Cloudflare is
+  connected (see `CLOUDFLARE_*` in `backend/.env.example`) rather than showing
+  a zero that reads like "nobody visited".
 - Business data lives in MySQL HeatWave, which takes automatic backups.
   For a copy you control, see `backend/src/backup/` for `npm run backup` (mysqldump → gzip →
   checksum → retention policy) and `npm run restore` (safe by default:
