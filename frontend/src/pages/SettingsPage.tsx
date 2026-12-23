@@ -70,84 +70,98 @@ export function SettingsPage() {
         </div>
       </div>
 
-      <div className="settings-layout">
-      <div className="settings-col">
-      <div className="card">
-        <h3 style={{ marginTop: 0 }}>Shop details</h3>
-        {error && <ErrorBanner message={error} />}
-        {saved && <div className="info-banner">Saved.</div>}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            setError(null);
-            mutation.mutate();
-          }}
-        >
-          <div className="form-grid">
-            <div className="field">
-              <label>Shop name</label>
-              <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-            </div>
-            <div className="field">
-              <label>Address</label>
-              <input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
-            </div>
-            <div className="field">
-              <label>Phone</label>
-              <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
-            </div>
-            <div className="field">
-              <label>Sales invoice prefix</label>
-              <input
-                value={form.salesInvoicePrefix}
-                onChange={(e) => setForm({ ...form, salesInvoicePrefix: e.target.value.toUpperCase() })}
-                maxLength={6}
-              />
-              <span className="hint">Numbers already issued keep their prefix.</span>
-            </div>
-            <div className="field">
-              <label>Purchase invoice prefix</label>
-              <input
-                value={form.purchaseInvoicePrefix}
-                onChange={(e) => setForm({ ...form, purchaseInvoicePrefix: e.target.value.toUpperCase() })}
-                maxLength={6}
-              />
-            </div>
-            <div className="field">
-              <label>Default low-stock alert threshold</label>
-              <input
-                type="number"
-                min="0"
-                value={form.lowStockDefaultAlert}
-                onChange={(e) => setForm({ ...form, lowStockDefaultAlert: e.target.value })}
-              />
-            </div>
+      {/* Three groups, in the order somebody actually needs them: the shop
+          itself, then the person signed in, then the machine it all runs on.
+          Each group lays its cards out in rows, so a short card beside a tall
+          one no longer leaves the page ragged down one side. */}
+      <div className="settings-section">
+        <div className="settings-section-head">
+          <h2>Your shop</h2>
+          <p>The details that identify the business and appear on its paperwork.</p>
+        </div>
+        <div className="settings-grid">
+          <div className="card">
+            <h3 style={{ marginTop: 0 }}>Shop details</h3>
+            {error && <ErrorBanner message={error} />}
+            {saved && <div className="info-banner">Saved.</div>}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                setError(null);
+                mutation.mutate();
+              }}
+            >
+              <div className="form-grid">
+                <div className="field">
+                  <label>Shop name</label>
+                  <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+                </div>
+                <div className="field">
+                  <label>Address</label>
+                  <input value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
+                </div>
+                <div className="field">
+                  <label>Phone</label>
+                  <input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+                </div>
+                <div className="field">
+                  <label>Sales invoice prefix</label>
+                  <input
+                    value={form.salesInvoicePrefix}
+                    onChange={(e) => setForm({ ...form, salesInvoicePrefix: e.target.value.toUpperCase() })}
+                    maxLength={6}
+                  />
+                  <span className="hint">Numbers already issued keep their prefix.</span>
+                </div>
+                <div className="field">
+                  <label>Purchase invoice prefix</label>
+                  <input
+                    value={form.purchaseInvoicePrefix}
+                    onChange={(e) => setForm({ ...form, purchaseInvoicePrefix: e.target.value.toUpperCase() })}
+                    maxLength={6}
+                  />
+                </div>
+                <div className="field">
+                  <label>Default low-stock alert threshold</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={form.lowStockDefaultAlert}
+                    onChange={(e) => setForm({ ...form, lowStockDefaultAlert: e.target.value })}
+                  />
+                </div>
+              </div>
+              <button type="submit" className="btn" disabled={mutation.isPending} style={{ marginTop: 12 }}>
+                {mutation.isPending ? 'Saving…' : 'Save settings'}
+              </button>
+            </form>
           </div>
-          <button type="submit" className="btn" disabled={mutation.isPending} style={{ marginTop: 12 }}>
-            {mutation.isPending ? 'Saving…' : 'Save settings'}
-          </button>
-        </form>
+
+          <PrintingCard business={data} />
+        </div>
       </div>
 
-        <AccountCard />
+      <div className="settings-section">
+        <div className="settings-section-head">
+          <h2>You and your staff</h2>
+          <p>Your own login, and the switch that reveals edit and delete buttons across the app.</p>
+        </div>
+        <div className="settings-grid">
+          <AccountCard />
+          <AdminModeCard />
+        </div>
       </div>
 
-      <div className="settings-col">
-        <AdminModeCard />
-        <PrintingCard business={data} />
-      </div>
-      </div>
-
-      {/* Owner and super admin only - session counts, server internals and
-          the deployed build are not a counter assistant's business. The
-          backend enforces the same rule; this only decides what is drawn. */}
+      {/* Owner and super admin only - server internals are not a counter
+          assistant's business. The backend enforces the same rule; this only
+          decides what is drawn. */}
       {hasOwnerPowers(user) && (
-        <div style={{ marginTop: 30 }}>
-          <div className="section-head" style={{ marginBottom: 14 }}>
+        <div className="settings-section">
+          <div className="settings-section-head">
             <h2>System</h2>
-            <p className="subtitle" style={{ marginBottom: 0 }}>
-              Whether your backups are running, how much data there is, and how the server is
-              coping. Nothing here changes anything - it is all read-only.
+            <p>
+              Whether your backups are running, how much room everything has left, and how the
+              server is coping. Nothing here changes anything — it is all read-only.
             </p>
           </div>
           <SystemStatus />

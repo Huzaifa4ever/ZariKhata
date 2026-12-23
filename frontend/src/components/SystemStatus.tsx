@@ -32,17 +32,13 @@ export function SystemStatus() {
   if (isLoading || !data) return <div className="card"><p className="muted" style={{ margin: 0 }}>Loading system information…</p></div>;
 
   return (
-    <div className="settings-layout">
-      {/* Backups first and on the wider side. It is the only thing on this
-          page that can quietly stop working and cost something real. */}
-      <div className="settings-col">
-        <BackupsCard backups={data.backups} />
-        <DatabaseCard database={data.database} />
-      </div>
-      <div className="settings-col">
-        <FrontendCard />
-        <ServerCard server={data.server} />
-      </div>
+    <div className="settings-grid">
+      {/* Backups first. It is the only thing on this page that can quietly
+          stop working and cost something real. */}
+      <BackupsCard backups={data.backups} />
+      <DatabaseCard database={data.database} />
+      <FrontendCard />
+      <ServerCard server={data.server} />
     </div>
   );
 }
@@ -114,23 +110,6 @@ function BackupsCard({ backups }: { backups: api.SystemSnapshot['backups'] }) {
           <span>{formatBytes(backups.latestSizeBytes)}</span>
         </div>
         <div className="row-between">
-          <span>Held on the server now</span>
-          {/* Counted from the folder. Adding up every record ever written
-              would include the files retention has since deleted, and claim
-              roughly twice what is actually there. */}
-          <span>
-            {backups.onDisk
-              ? `${backups.onDisk.fileCount} file${backups.onDisk.fileCount === 1 ? '' : 's'} · ${formatBytes(backups.onDisk.bytes)}`
-              : 'Could not read the backup folder'}
-          </span>
-        </div>
-        <div className="row-between">
-          <span>Room left for them</span>
-          <span>
-            {backups.diskFreeBytes === null ? '—' : `${formatBytes(backups.diskFreeBytes)} free on the disk`}
-          </span>
-        </div>
-        <div className="row-between">
           <span>Recorded since the start</span>
           <span>
             {backups.successCount} good
@@ -139,11 +118,79 @@ function BackupsCard({ backups }: { backups: api.SystemSnapshot['backups'] }) {
         </div>
       </div>
 
+      <BackupSpace backups={backups} />
+
       <p className="muted" style={{ margin: 0, fontSize: 13 }}>
         Every night at 2am the whole database is compressed to a file on the server, checksummed,
         and recorded here. Copies from the last {backups.retentionDays} days are all kept; older
         than that, one per month is kept and the rest removed.
       </p>
+    </div>
+  );
+}
+
+/**
+ * How much room the backups have.
+ *
+ * The three figures somebody actually wants are total, used and free, so all
+ * three are stated rather than left to be worked out from two of them.
+ *
+ * "Used" is the whole disk, not just the backups. They share the volume with
+ * the application and the database client, and showing 357 KB used of 45 GB
+ * would promise room that is not there. The backups' own size is given on its
+ * own line above the bar, which is the honest way round: this is what they
+ * take, and this is what the disk they sit on has left.
+ */
+function BackupSpace({ backups }: { backups: api.SystemSnapshot['backups'] }) {
+  const { onDisk, disk } = backups;
+  const usedPercent = disk ? (disk.usedBytes / disk.totalBytes) * 100 : null;
+
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <div className="sidebar-group-label" style={{ marginBottom: 6 }}>Room for backups</div>
+      <div className="callout">
+        <div className="row-between" style={{ fontWeight: 600 }}>
+          <span>Backups hold</span>
+          {/* Counted from the folder. Adding up every record ever written
+              would include the files retention has since deleted, and claim
+              roughly twice what is actually there. */}
+          <span>
+            {onDisk
+              ? `${formatBytes(onDisk.bytes)} in ${onDisk.fileCount} file${onDisk.fileCount === 1 ? '' : 's'}`
+              : 'Could not read the folder'}
+          </span>
+        </div>
+
+        {disk ? (
+          <>
+            <div className="bar-track" style={{ marginTop: 8 }}>
+              <div
+                className="bar-fill"
+                style={{
+                  width: `${Math.max(1, Math.min(100, usedPercent ?? 0))}%`,
+                  background: (usedPercent ?? 0) > 90 ? 'var(--danger)' : undefined,
+                }}
+              />
+            </div>
+            <div className="row-between" style={{ marginTop: 8 }}>
+              <span className="muted">Disk in total</span>
+              <span>{formatBytes(disk.totalBytes)}</span>
+            </div>
+            <div className="row-between">
+              <span className="muted">Used, everything on it</span>
+              <span>{formatBytes(disk.usedBytes)} ({(usedPercent ?? 0).toFixed(0)}%)</span>
+            </div>
+            <div className="row-between">
+              <span className="muted">Free</span>
+              <span>{formatBytes(disk.freeBytes)}</span>
+            </div>
+          </>
+        ) : (
+          <div className="muted" style={{ fontSize: 12.5, marginTop: 7 }}>
+            The server did not report how much space the disk has.
+          </div>
+        )}
+      </div>
     </div>
   );
 }

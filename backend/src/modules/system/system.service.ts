@@ -163,8 +163,13 @@ export interface BackupStats {
    * read, which is a different answer from "nothing there".
    */
   onDisk: { fileCount: number; bytes: number } | null;
-  /** Free space on the volume the backups are written to. */
-  diskFreeBytes: number | null;
+  /**
+   * The volume the backups are written to. Shared with the application, so
+   * "used" is everything on the disk and not just the backups - reporting the
+   * backups' own size as the used portion would suggest 45 GB of room that
+   * is not there.
+   */
+  disk: { totalBytes: number; usedBytes: number; freeBytes: number } | null;
   latestSizeBytes: number | null;
   retentionDays: number;
 }
@@ -230,7 +235,9 @@ export async function getBackupStats(businessId: number): Promise<BackupStats> {
     successCount,
     failureCount,
     onDisk,
-    diskFreeBytes: disk?.freeBytes ?? null,
+    disk: disk
+      ? { totalBytes: disk.totalBytes, usedBytes: disk.totalBytes - disk.freeBytes, freeBytes: disk.freeBytes }
+      : null,
     latestSizeBytes: lastSuccess?.sizeBytes ?? null,
     retentionDays: RETENTION_DAILY_DAYS,
   };

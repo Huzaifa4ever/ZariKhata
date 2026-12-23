@@ -226,10 +226,17 @@ describe('system information', () => {
       expect(backups.onDisk === null || backups.onDisk.bytes < 40 * 20_000).toBe(true);
     });
 
-    it('offers room left on the disk, so the size has something to mean', async () => {
+    it('states total, used and free, so the size has something to mean', async () => {
       await record(5, BackupStatus.SUCCESS);
-      const backups = await read();
-      expect(backups.diskFreeBytes === null || backups.diskFreeBytes > 0).toBe(true);
+      const { disk } = await read();
+      // Either a complete reading or an explicit null. Reporting the backups'
+      // own size against the whole disk would promise room that is not there,
+      // so "used" is everything on the volume and all three agree.
+      if (disk !== null) {
+        expect(disk.totalBytes).toBeGreaterThan(0);
+        expect(disk.usedBytes + disk.freeBytes).toBe(disk.totalBytes);
+        expect(disk.freeBytes).toBeLessThanOrEqual(disk.totalBytes);
+      }
     });
   });
 

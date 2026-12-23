@@ -371,7 +371,7 @@ export interface SystemSnapshot {
     successCount: number;
     failureCount: number;
     onDisk: { fileCount: number; bytes: number } | null;
-    diskFreeBytes: number | null;
+    disk: { totalBytes: number; usedBytes: number; freeBytes: number } | null;
     latestSizeBytes: number | null;
     retentionDays: number;
   };
