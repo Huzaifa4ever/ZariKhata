@@ -1,4 +1,4 @@
-import { formatMoney } from '../lib/format';
+import { formatMoney, percentageOf } from '../lib/format';
 
 export type DiscountMode = 'PERCENT' | 'AMOUNT';
 
@@ -22,10 +22,7 @@ export function discountAmount(subtotal: number, discount: DiscountState): numbe
   const typed = Number(discount.value || 0);
   if (!Number.isFinite(typed) || typed <= 0) return 0;
   if (discount.mode === 'AMOUNT') return Math.min(typed, subtotal);
-  // subtotal × percent ÷ 100, rounded half-up to the paisa. Written as one
-  // round of the product so it matches the server's Decimal arithmetic
-  // exactly rather than being a floating-point approximation of it.
-  return Math.round(subtotal * Math.min(typed, 100)) / 100;
+  return percentageOf(subtotal, typed);
 }
 
 /** The body to send, so the server is told which way it was entered. */

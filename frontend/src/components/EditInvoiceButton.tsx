@@ -6,7 +6,7 @@ import { Modal } from './Modal';
 import { ErrorBanner, LoadingState } from './StatusBits';
 import { ApiError } from '../api/client';
 import * as api from '../api/resources';
-import { formatMoney, toIsoDate } from '../lib/format';
+import { formatMoney, toIsoDate, percentageOf } from '../lib/format';
 
 interface Line {
   productId: number | '';
@@ -46,7 +46,7 @@ function lineDiscountAmount(l: Line, isSale: boolean): number {
   const typed = Number(l.discount || 0);
   if (!Number.isFinite(typed) || typed <= 0 || gross <= 0) return 0;
   if (!isSale) return Math.min(typed, gross);
-  return Math.round(gross * Math.min(typed, 100)) / 100;
+  return percentageOf(gross, typed);
 }
 
 /**

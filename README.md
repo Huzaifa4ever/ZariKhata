@@ -82,11 +82,24 @@ Opens on http://localhost:5173, talking to the backend at `http://localhost:4000
 ### 4. Tests
 
 ```bash
-cd backend
-npm test
+npm test          # both suites
 ```
 
-Runs against a separate, auto-migrated `zarikhata_test` database.
+Or one at a time:
+
+```bash
+npm run test:backend    # API + accounting, against an auto-migrated zarikhata_test database
+npm run test:frontend   # browser logic and components, in jsdom - no database needed
+```
+
+The backend suite covers the accounting: balances, allocations, stock and the
+rules that keep them consistent. The frontend suite exists because the server
+cannot catch everything the browser gets wrong - it faithfully stores whatever
+it is sent, so a total that displays a discount twice, or a date read in the
+wrong timezone, reaches production unchallenged. It therefore concentrates on
+the arithmetic and date handling behind the forms, and runs with `TZ=UTC`
+pinned so a timezone bug cannot hide behind the local clock agreeing with
+Asia/Karachi.
 
 ## Data safety
 
@@ -129,6 +142,6 @@ balance: they are running costs, not money owed to the supplier.
 
 ## Status
 
-Built and tested locally: automated backend test suite plus manual browser
-testing of the full UI. `docs/DEPLOYMENT.md` covers the production deployment
-to Cloudflare Pages and Oracle Cloud Always Free.
+Built and tested locally: automated test suites on both sides, plus manual
+browser testing of the full UI. `docs/DEPLOYMENT.md` covers the production
+deployment to Cloudflare Pages and Oracle Cloud Always Free.

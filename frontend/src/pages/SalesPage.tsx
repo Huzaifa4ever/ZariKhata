@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as api from '../api/resources';
-import { formatMoney, formatDate, todayIsoDate } from '../lib/format';
+import { formatMoney, formatDate, todayIsoDate, percentageOf } from '../lib/format';
 import { LoadingState, ErrorBanner, EmptyState, StatusBadge } from '../components/StatusBits';
 import { Modal } from '../components/Modal';
 import type { Account, Farmer, Product } from '../api/types';
@@ -26,10 +26,7 @@ interface LineItem {
 
 /** What a line's percentage comes to in rupees, rounded the way the server rounds it. */
 function lineDiscountAmount(it: LineItem): number {
-  const gross = Number(it.quantity || 0) * Number(it.unitPrice || 0);
-  const pct = Number(it.discountPercent || 0);
-  if (!Number.isFinite(pct) || pct <= 0 || gross <= 0) return 0;
-  return Math.round(gross * Math.min(pct, 100)) / 100;
+  return percentageOf(Number(it.quantity || 0) * Number(it.unitPrice || 0), Number(it.discountPercent || 0));
 }
 
 export function SalesPage() {

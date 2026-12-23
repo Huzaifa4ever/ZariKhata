@@ -15,16 +15,22 @@ import { useQuery } from '@tanstack/react-query';
 import { Modal } from './Modal';
 import { LoadingState, ErrorBanner, EmptyState } from './StatusBits';
 import * as api from '../api/resources';
-import { formatMoney, formatDate, toIsoDate } from '../lib/format';
+import { formatMoney, formatDate, toIsoDate, todayIsoDate } from '../lib/format';
 import type { ProductBatch } from '../api/types';
 
 /** Days from today, in whole days, negative once it is in the past. */
-function daysUntil(iso: string): number {
-  // The business day, not the UTC one: an expiry of 23 Dec is stored as
-  // 22 Dec 19:00Z, so slicing reported it expiring a day early.
-  const then = new Date(`${toIsoDate(iso)}T12:00:00+05:00`).getTime();
-  const now = new Date().setHours(12, 0, 0, 0);
-  return Math.round((then - now) / 86_400_000);
+export function daysUntil(iso: string): number {
+  // Both ends have to be the shop's day. The expiry was the obvious half -
+  // 23 Dec is stored as 22 Dec 19:00Z, so reading it as UTC reported the
+  // batch expiring a day early. But `today` was just as wrong: taken from
+  // the machine's clock it lags Karachi between midnight and 05:00, which
+  // made the count run a day high through exactly the hours a shop is
+  // closed and nobody was looking.
+  const noonIn = (day: string) => new Date(`${day}T12:00:00+05:00`).getTime();
+  // Noon to noon, so a daylight-saving shift could never round to the wrong day.
+  const days = Math.round((noonIn(toIsoDate(iso)) - noonIn(todayIsoDate())) / 86_400_000);
+  // `+ 0` turns -0 into 0: "-0 day(s) left" is not a thing.
+  return days + 0;
 }
 
 function expiryNote(batch: ProductBatch): { text: string; tone: '' | 'warn' | 'danger' } {

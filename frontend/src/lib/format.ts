@@ -84,3 +84,21 @@ export function formatDateTime(value: string | number | Date | undefined | null)
     minute: '2-digit',
   }).format(d);
 }
+
+/**
+ * A percentage of an amount, rounded to the paisa the way the server rounds it.
+ *
+ * Written as one round of the product rather than a round of the quotient so
+ * it matches the backend's Decimal ROUND_HALF_UP exactly - if the browser
+ * previews a discount of 174.82 and the server stores 174.83, the invoice on
+ * screen and the invoice in the books disagree, and the shopkeeper is the one
+ * who finds out.
+ *
+ * Lived in three copies - the discount field, the sale form and the edit
+ * dialog - which is precisely how three copies of a rounding rule drift.
+ */
+export function percentageOf(amount: number, percent: number): number {
+  if (!Number.isFinite(amount) || !Number.isFinite(percent)) return 0;
+  if (amount <= 0 || percent <= 0) return 0;
+  return Math.round(amount * Math.min(percent, 100)) / 100;
+}
