@@ -180,6 +180,8 @@ export interface SaleItem {
   unitPrice: string;
   unitCost: string;
   discount: string;
+  /** The percentage behind this line's `discount`. Null on a flat figure. */
+  discountPercent?: string | null;
   lineTotal: string;
 }
 

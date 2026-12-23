@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as api from '../api/resources';
-import { formatMoney, formatDate, todayIsoDate } from '../lib/format';
+import { formatMoney, formatDate, todayIsoDate, toIsoDate } from '../lib/format';
 import { LoadingState, ErrorBanner, EmptyState } from '../components/StatusBits';
 import { hasOwnerPowers, type Account, type Expense } from '../api/types';
 import { DeleteButton } from '../components/DeleteButton';
@@ -382,7 +382,7 @@ export function ExpensesPage() {
                         },
                       ]}
                       initial={{
-                        expenseDate: String(e.expenseDate).slice(0, 10),
+                        expenseDate: toIsoDate(e.expenseDate),
                         amount: String(e.amount),
                         categoryId: String(e.categoryId),
                         accountId: String(e.accountId),

@@ -6,13 +6,47 @@ import { Modal } from './Modal';
 import { ErrorBanner, LoadingState } from './StatusBits';
 import { ApiError } from '../api/client';
 import * as api from '../api/resources';
-import { formatMoney } from '../lib/format';
+import { formatMoney, toIsoDate } from '../lib/format';
 
 interface Line {
   productId: number | '';
   quantity: string;
   price: string;
+  /**
+   * A percent on a sale line, a flat figure on a purchase line.
+   *
+   * The two documents genuinely work differently: a sale discount is given to
+   * a customer on a particular product ("ten percent off the Aegis"), while a
+   * company's own invoice usually carries a flat figure off a line. The entry
+   * forms already follow that split - this dialog matches them rather than
+   * being the one screen that asks for the other thing.
+   */
   discount: string;
+}
+
+/**
+ * The percentage to show for a sale line.
+ *
+ * New lines carry one. A line entered before sale discounts moved onto the
+ * line has only a flat figure, so the equivalent percentage is derived from
+ * it - the invoice is recomputed from these lines on save either way, so the
+ * figure stays the one the customer was actually given.
+ */
+function salePercentOf(it: { discount?: string; discountPercent?: string | null; quantity: string; unitPrice: string }): string {
+  if (it.discountPercent != null && Number(it.discountPercent) > 0) return String(Number(it.discountPercent));
+  const gross = Number(it.quantity || 0) * Number(it.unitPrice || 0);
+  const flat = Number(it.discount ?? 0);
+  if (gross <= 0 || flat <= 0) return '';
+  return String(Number(((flat / gross) * 100).toFixed(3)));
+}
+
+/** What a line's discount comes to, rounded the way the server rounds it. */
+function lineDiscountAmount(l: Line, isSale: boolean): number {
+  const gross = Number(l.quantity || 0) * Number(l.price || 0);
+  const typed = Number(l.discount || 0);
+  if (!Number.isFinite(typed) || typed <= 0 || gross <= 0) return 0;
+  if (!isSale) return Math.min(typed, gross);
+  return Math.round(gross * Math.min(typed, 100)) / 100;
 }
 
 /**
@@ -80,6 +114,10 @@ function EditInvoiceModal({
   const [error, setError] = useState<string | null>(null);
   const [lines, setLines] = useState<Line[] | null>(null);
   const [discount, setDiscount] = useState('0');
+  // A sale has no invoice-level discount any more, but one entered before that
+  // change still exists on older invoices. It is shown, kept and subtracted -
+  // just not editable here, because the entry form no longer offers it.
+  const [invoiceDiscountWas, setInvoiceDiscountWas] = useState(0);
   const [invoiceDate, setInvoiceDate] = useState('');
 
   const { data: products } = useQuery({
@@ -98,20 +136,27 @@ function EditInvoiceModal({
           productId: it.productId,
           quantity: String(it.quantity),
           price: String(isSale ? it.unitPrice : it.unitCost),
-          discount: String(it.discount ?? 0),
+          discount: isSale ? salePercentOf(it) : String(it.discount ?? 0),
         })),
       );
       setDiscount(String(doc.discount ?? 0));
-      setInvoiceDate(String(doc.invoiceDate).slice(0, 10));
+      setInvoiceDiscountWas(Number(doc.discount ?? 0));
+      setInvoiceDate(toIsoDate(doc.invoiceDate));
       return doc;
     },
   });
 
   const subtotal = (lines ?? []).reduce(
-    (sum, l) => sum + (Number(l.quantity || 0) * Number(l.price || 0) - Number(l.discount || 0)),
+    (sum, l) => sum + Math.max(0, Number(l.quantity || 0) * Number(l.price || 0) - lineDiscountAmount(l, isSale)),
     0,
   );
-  const total = Math.max(0, subtotal - Number(discount || 0));
+  const lineDiscountTotal = (lines ?? []).reduce((sum, l) => sum + lineDiscountAmount(l, isSale), 0);
+  // What the goods come to before any discount - the figure the deductions
+  // below are taken off. Without it the breakdown shows a sub-total that is
+  // already net, then subtracts the same discount again underneath it.
+  const gross = (lines ?? []).reduce((sum, l) => sum + Number(l.quantity || 0) * Number(l.price || 0), 0);
+  const invoiceDiscount = isSale ? invoiceDiscountWas : Number(discount || 0);
+  const total = Math.max(0, subtotal - invoiceDiscount);
 
   const save = useMutation({
     mutationFn: () => {
@@ -120,10 +165,17 @@ function EditInvoiceModal({
         .map((l) => ({
           productId: Number(l.productId),
           quantity: Number(l.quantity),
-          ...(isSale ? { unitPrice: Number(l.price) } : { unitCost: Number(l.price) }),
-          discount: Number(l.discount || 0),
+          ...(isSale
+            ? { unitPrice: Number(l.price), discountPercent: Number(l.discount || 0) || undefined }
+            : { unitCost: Number(l.price), discount: Number(l.discount || 0) }),
         }));
-      const body = { invoiceDate, discount: Number(discount || 0), items };
+      // A sale deliberately sends no invoice-level discount: leaving it out
+      // tells the server to keep whatever the invoice already had, so an old
+      // one is preserved rather than quietly zeroed by a dialog that no
+      // longer offers the field.
+      const body = isSale
+        ? { invoiceDate, items }
+        : { invoiceDate, discount: Number(discount || 0), items };
       return isSale ? api.adminUpdateSale(id, body) : api.adminUpdatePurchase(id, body);
     },
     onSuccess: () => {
@@ -166,7 +218,7 @@ function EditInvoiceModal({
                   <th>Product</th>
                   <th className="text-right" style={{ width: 100 }}>Qty</th>
                   <th className="text-right" style={{ width: 120 }}>{isSale ? 'Price' : 'Cost'}</th>
-                  <th className="text-right" style={{ width: 110 }}>Discount</th>
+                  <th className="text-right" style={{ width: 110 }}>{isSale ? 'Discount %' : 'Discount'}</th>
                   <th className="text-right" style={{ width: 120 }}>Line total</th>
                   <th style={{ width: 44 }} />
                 </tr>
@@ -188,9 +240,29 @@ function EditInvoiceModal({
                     </td>
                     <td><input className="cell-num" type="number" step="any" min="0" value={l.quantity} onChange={(e) => update(i, { quantity: e.target.value })} /></td>
                     <td><input className="cell-num" type="number" step="0.01" min="0" value={l.price} onChange={(e) => update(i, { price: e.target.value })} /></td>
-                    <td><input className="cell-num" type="number" step="0.01" min="0" value={l.discount} onChange={(e) => update(i, { discount: e.target.value })} /></td>
+                    <td>
+                      <input
+                        className="cell-num"
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        max={isSale ? 100 : undefined}
+                        placeholder={isSale ? '0' : undefined}
+                        value={l.discount}
+                        onChange={(e) => update(i, { discount: e.target.value })}
+                      />
+                      {/* The rupees a percentage comes to, so nobody has to do
+                          the sum in their head to check the line. */}
+                      {isSale && lineDiscountAmount(l, true) > 0 && (
+                        <div className="cell-muted" style={{ fontSize: 11, textAlign: 'right' }}>
+                          -{formatMoney(lineDiscountAmount(l, true))}
+                        </div>
+                      )}
+                    </td>
                     <td className="text-right" style={{ fontWeight: 600 }}>
-                      {formatMoney(Number(l.quantity || 0) * Number(l.price || 0) - Number(l.discount || 0))}
+                      {formatMoney(
+                        Math.max(0, Number(l.quantity || 0) * Number(l.price || 0) - lineDiscountAmount(l, isSale)),
+                      )}
                     </td>
                     <td>
                       {lines.length > 1 && (
@@ -212,7 +284,9 @@ function EditInvoiceModal({
               <button
                 type="button"
                 className="btn ghost small"
-                onClick={() => setLines([...lines, { productId: '', quantity: '1', price: '0', discount: '0' }])}
+                onClick={() =>
+                  setLines([...lines, { productId: '', quantity: '1', price: '0', discount: isSale ? '' : '0' }])
+                }
               >
                 <IconPlus size={15} /> Add line
               </button>
@@ -220,12 +294,40 @@ function EditInvoiceModal({
           </div>
 
           <div className="bill-footer" style={{ marginTop: 14 }}>
-            <div className="field" style={{ maxWidth: 220 }}>
-              <label htmlFor="inv-disc">Invoice discount</label>
-              <input id="inv-disc" type="number" min="0" step="0.01" value={discount} onChange={(e) => setDiscount(e.target.value)} />
-            </div>
+            {isSale ? (
+              <div className="field" style={{ maxWidth: 260 }}>
+                {invoiceDiscount > 0 ? (
+                  <>
+                    <label>Whole-invoice discount</label>
+                    <output className="line-amount">{formatMoney(invoiceDiscount)}</output>
+                    <span className="hint">
+                      From before discounts moved onto the line. It is kept as it is - give any new
+                      discount on the product line itself.
+                    </span>
+                  </>
+                ) : (
+                  <span className="hint">
+                    A sale is discounted per product line, in the Discount % column above.
+                  </span>
+                )}
+              </div>
+            ) : (
+              <div className="field" style={{ maxWidth: 220 }}>
+                <label htmlFor="inv-disc">Invoice discount</label>
+                <input id="inv-disc" type="number" min="0" step="0.01" value={discount} onChange={(e) => setDiscount(e.target.value)} />
+              </div>
+            )}
             <div className="card bill-totals">
+              {lineDiscountTotal > 0 && (
+                <>
+                  <div className="row"><span className="muted">Items at full price</span><span className="num">{formatMoney(gross)}</span></div>
+                  <div className="row"><span className="muted">Discount on lines</span><span className="num">-{formatMoney(lineDiscountTotal)}</span></div>
+                </>
+              )}
               <div className="row"><span className="muted">Sub-total</span><span className="num">{formatMoney(subtotal)}</span></div>
+              {invoiceDiscount > 0 && (
+                <div className="row"><span className="muted">Whole-invoice discount</span><span className="num">-{formatMoney(invoiceDiscount)}</span></div>
+              )}
               <div className="row grand"><span>New total</span><span className="num">{formatMoney(total)}</span></div>
             </div>
           </div>
