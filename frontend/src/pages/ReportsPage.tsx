@@ -302,7 +302,15 @@ function ShopReports() {
       }
       const res = await fetch(url.toString(), { headers: { Authorization: `Bearer ${getToken() ?? ''}` } });
       if (!res.ok) throw new Error();
-      const blobUrl = URL.createObjectURL(await res.blob());
+      const blob = await res.blob();
+      // No rows means no columns either, so the file would be genuinely empty.
+      // Saving a nought-byte file and saying nothing reads as a broken export
+      // rather than as an empty period.
+      if (blob.size === 0) {
+        alert('There is nothing in this period to export.');
+        return;
+      }
+      const blobUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = blobUrl;
       a.download = `${selected}-${from}-to-${to}.csv`;

@@ -70,21 +70,6 @@ export function toIsoDate(value: string | number | Date | undefined | null): str
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Karachi' }).format(d);
 }
 
-/** Date plus time, for a cash book where two entries can share a day. */
-export function formatDateTime(value: string | number | Date | undefined | null): string {
-  if (!value) return '-';
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return '-';
-  return new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Karachi',
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(d);
-}
-
 /**
  * A percentage of an amount, rounded to the paisa the way the server rounds it.
  *
