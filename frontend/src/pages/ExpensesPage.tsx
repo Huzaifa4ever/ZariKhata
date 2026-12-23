@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import * as api from '../api/resources';
 import { formatMoney, formatDate, todayIsoDate } from '../lib/format';
 import { LoadingState, ErrorBanner, EmptyState } from '../components/StatusBits';
-import type { Account, Expense } from '../api/types';
+import { hasOwnerPowers, type Account, type Expense } from '../api/types';
 import { DeleteButton } from '../components/DeleteButton';
 import { EditButton } from '../components/EditButton';
 import { useAuth } from '../auth/AuthContext';
@@ -21,7 +21,7 @@ import { FilterBar, usePaged, textMatches, withinRange, type DateRange } from '.
 export function ExpensesPage() {
   const qc = useQueryClient();
   const { user: me } = useAuth();
-  const isOwner = me?.role === 'OWNER';
+  const isOwner = hasOwnerPowers(me);
   // Only the owner can list staff; an employee books against themselves anyway.
   const { data: users } = useQuery({ queryKey: ['users'], queryFn: api.listUsers, enabled: isOwner });
   const { data: categories } = useQuery({ queryKey: ['expense-categories'], queryFn: api.listExpenseCategories });
@@ -169,7 +169,7 @@ export function ExpensesPage() {
                   .filter((u) => u.id !== me?.id)
                   .map((u) => (
                     <option key={u.id} value={u.id}>
-                      {u.name} ({u.role === 'OWNER' ? 'Owner' : 'Employee'})
+                      {u.name} ({u.role === 'EMPLOYEE' ? 'Employee' : 'Owner'})
                     </option>
                   ))}
               </select>

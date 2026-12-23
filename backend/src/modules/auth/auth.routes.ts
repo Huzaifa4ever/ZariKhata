@@ -6,7 +6,7 @@ import { hashPassword, verifyPassword } from '../../lib/password';
 import { createSession, destroySession, destroyAllSessionsForUser } from '../../lib/session';
 import { writeAuditLog } from '../../lib/audit';
 import { AppError } from '../../lib/errors';
-import { requireAuth } from '../../middleware/auth';
+import { requireAuth, hasOwnerPowers } from '../../middleware/auth';
 
 export const authRouter = Router();
 
@@ -36,9 +36,13 @@ authRouter.post('/login', async (req, res, next) => {
     await writeAuditLog(prisma, {
       businessId: user.businessId,
       userId: user.id,
-      action: 'LOGIN',
+      // A maintainer signing in is a different event from the shopkeeper
+      // signing in, and the trail should say which it was without anyone
+      // having to join back to the User table to find out.
+      action: user.role === 'SUPER_ADMIN' ? 'LOGIN_SUPER_ADMIN' : 'LOGIN',
       entityType: 'User',
       entityId: user.id,
+      afterData: { username: user.username, role: user.role },
       ipAddress: req.ip,
     });
 
@@ -120,7 +124,7 @@ function normalizeRecoveryCode(input: string): string {
 /** Whether a recovery code exists, so Settings can nag if it does not. */
 authRouter.get('/recovery-code', requireAuth, async (req, res, next) => {
   try {
-    if (req.user!.role !== 'OWNER') throw AppError.forbidden('Only the owner has a recovery code.');
+    if (!hasOwnerPowers(req.user!.role)) throw AppError.forbidden('Only the owner has a recovery code.');
     const user = await prisma.user.findUniqueOrThrow({
       where: { id: req.user!.id },
       select: { recoveryCodeHash: true, recoveryCodeSetAt: true },
@@ -140,7 +144,7 @@ authRouter.get('/recovery-code', requireAuth, async (req, res, next) => {
  */
 authRouter.post('/recovery-code', requireAuth, async (req, res, next) => {
   try {
-    if (req.user!.role !== 'OWNER') throw AppError.forbidden('Only the owner has a recovery code.');
+    if (!hasOwnerPowers(req.user!.role)) throw AppError.forbidden('Only the owner has a recovery code.');
     const { password } = z.object({ password: z.string().min(1) }).parse(req.body);
 
     const user = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.id } });

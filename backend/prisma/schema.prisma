@@ -72,6 +72,20 @@ model Business {
 enum UserRole {
   OWNER
   EMPLOYEE
+  /// The person who built and maintains this installation, as distinct from
+  /// the shopkeeper who owns the business in it.
+  ///
+  /// Signs in through the ordinary login form with ordinary credentials -
+  /// there is no second login page and no special field. The difference is
+  /// purely one of authority: `requireRole` treats this role as satisfying
+  /// every requirement, so an existing owner-only route needs no change to
+  /// admit one.
+  ///
+  /// Deliberately not creatable through the API. An owner who could mint a
+  /// SUPER_ADMIN could escalate themselves past every check in the system,
+  /// so the only way to create one is the `superadmin:create` script, run on
+  /// the server by someone who already has shell access.
+  SUPER_ADMIN
 }
 
 model User {

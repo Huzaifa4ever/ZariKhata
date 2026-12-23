@@ -1,8 +1,8 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { LedgerDirection } from '@prisma/client';
+import { LedgerDirection, type UserRole } from '@prisma/client';
 import { prisma } from '../../db/prisma';
-import { requireAuth } from '../../middleware/auth';
+import { requireAuth, hasOwnerPowers } from '../../middleware/auth';
 import { runInTransaction } from '../../lib/db';
 import { recordAccountTransaction } from '../../lib/accountLedger';
 import { writeAuditLog } from '../../lib/audit';
@@ -92,7 +92,7 @@ async function resolveForUser(
   deductFromSalary: boolean,
 ) {
   const targetId = forUserId ?? actor.id;
-  if (actor.role !== 'OWNER' && targetId !== actor.id) {
+  if (!hasOwnerPowers(actor.role as UserRole) && targetId !== actor.id) {
     throw AppError.forbidden('You can only record expenses against your own name.');
   }
   const target = await prisma.user.findFirst({ where: { id: targetId, businessId } });

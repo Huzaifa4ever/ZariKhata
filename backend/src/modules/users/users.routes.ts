@@ -16,7 +16,14 @@ const publicUser = { id: true, name: true, username: true, email: true, role: tr
 userRouter.get('/', requireRole('OWNER'), async (req, res, next) => {
   try {
     const users = await prisma.user.findMany({
-      where: { businessId: req.businessId! },
+      where: {
+        businessId: req.businessId!,
+        // The maintainer's account is not part of the shop's staff list. An
+        // owner who could see it could rename it, reset its password or
+        // deactivate it from this page - so it is simply not theirs to
+        // manage. Another super admin sees the full list.
+        ...(req.user!.role === UserRole.SUPER_ADMIN ? {} : { role: { not: UserRole.SUPER_ADMIN } }),
+      },
       select: publicUser,
       orderBy: { name: 'asc' },
     });
@@ -115,6 +122,13 @@ const createSchema = z.object({
 userRouter.post('/', requireRole('OWNER'), async (req, res, next) => {
   try {
     const data = createSchema.parse(req.body);
+    // `role` arrives from the request body, so without this an owner could
+    // POST role=SUPER_ADMIN and promote themselves past every check in the
+    // system. A super admin is created only by the `superadmin:create`
+    // script, by someone who already has shell access to the server.
+    if (data.role === UserRole.SUPER_ADMIN && req.user!.role !== UserRole.SUPER_ADMIN) {
+      throw AppError.forbidden('That role cannot be assigned here.');
+    }
     const existing = await prisma.user.findUnique({ where: { username: data.username } });
     if (existing) throw AppError.conflict('That username is already taken');
 
@@ -164,6 +178,17 @@ userRouter.patch('/:id', requireRole('OWNER'), async (req, res, next) => {
     const data = updateSchema.parse(req.body);
     const target = await prisma.user.findFirst({ where: { id, businessId: req.businessId! } });
     if (!target) throw AppError.notFound('User not found');
+
+    // Same reasoning as the list above: the maintainer's account is outside
+    // the owner's authority in both directions - it cannot be edited, and the
+    // role cannot be handed out. 404 rather than 403 so the owner's Users
+    // page cannot be used to probe for its existence.
+    if (target.role === UserRole.SUPER_ADMIN && req.user!.role !== UserRole.SUPER_ADMIN) {
+      throw AppError.notFound('User not found');
+    }
+    if (data.role === UserRole.SUPER_ADMIN && req.user!.role !== UserRole.SUPER_ADMIN) {
+      throw AppError.forbidden('That role cannot be assigned here.');
+    }
 
     // Locking yourself out, or demoting yourself, has no undo - there may be
     // no other owner left to put it back.

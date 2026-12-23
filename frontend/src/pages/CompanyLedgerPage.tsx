@@ -25,6 +25,7 @@ import { Modal } from '../components/Modal';
 import { AccountBalanceNote } from '../components/AccountBalanceNote';
 import { ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { hasOwnerPowers } from '../api/types';
 import { printReport } from '../components/PrintReport';
 import { getBusiness } from '../lib/printBrand';
 import { IconPrint, IconPayOut, IconSearch } from '../components/icons';
@@ -341,7 +342,7 @@ function CompanyLedgerModal({ supplierId, onClose }: { supplierId: number; onClo
             </div>
           )}
 
-          {user?.role === 'OWNER' && (
+          {hasOwnerPowers(user) && (
             <div className="btn-row" style={{ marginTop: 12 }}>
               <button className="btn ghost small" onClick={() => setPanel('adjust')}>
                 Record an adjustment

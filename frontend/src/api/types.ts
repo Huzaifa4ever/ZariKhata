@@ -1,10 +1,29 @@
+/**
+ * SUPER_ADMIN is the person who maintains the installation, as distinct from
+ * the shopkeeper who owns the business in it. It signs in through the same
+ * login form with ordinary credentials - the difference is only authority.
+ */
+export type UserRole = 'OWNER' | 'EMPLOYEE' | 'SUPER_ADMIN';
+
+/**
+ * Whether this account carries the owner's authority.
+ *
+ * Every screen that used to ask `role === 'OWNER'` asks this instead, so a
+ * super admin sees everything the owner sees. The backend enforces the same
+ * rule independently in `requireRole` - this only decides what is worth
+ * drawing, and is never what keeps anybody out.
+ */
+export function hasOwnerPowers(user: { role: UserRole } | null | undefined): boolean {
+  return user?.role === 'OWNER' || user?.role === 'SUPER_ADMIN';
+}
+
 export interface User {
   id: number;
   name: string;
   username: string;
   monthlySalary?: string | null;
   email?: string | null;
-  role: 'OWNER' | 'EMPLOYEE';
+  role: UserRole;
   isActive?: boolean;
   businessId?: number;
 }

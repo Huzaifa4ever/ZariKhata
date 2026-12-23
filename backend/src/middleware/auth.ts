@@ -33,9 +33,25 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
   }
 }
 
+/**
+ * Whether a role carries the authority the owner has.
+ *
+ * The super admin maintains the installation; the owner owns the business in
+ * it. Everywhere the code asks "is this the owner", the honest answer for a
+ * super admin is yes - so this is the single place that decides it, rather
+ * than thirteen route files each growing a second role to check.
+ */
+export function hasOwnerPowers(role: UserRole): boolean {
+  return role === 'OWNER' || role === 'SUPER_ADMIN';
+}
+
 export function requireRole(...roles: UserRole[]) {
   return (req: Request, _res: Response, next: NextFunction) => {
     if (!req.user) return next(AppError.unauthorized());
+    // A super admin satisfies every requirement. Deliberately a short-circuit
+    // here rather than adding 'SUPER_ADMIN' to thirteen call sites: one rule
+    // in one place cannot be forgotten on the fourteenth route somebody adds.
+    if (req.user.role === 'SUPER_ADMIN') return next();
     if (!roles.includes(req.user.role)) return next(AppError.forbidden());
     next();
   };

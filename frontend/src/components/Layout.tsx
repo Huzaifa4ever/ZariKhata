@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { hasOwnerPowers } from '../api/types';
 import { Logo } from './Logo';
 import { ThemeToggle } from './ThemeToggle';
 import { useAdminMode } from '../admin/AdminMode';
@@ -94,7 +95,7 @@ export function Layout() {
     navigate('/login', { replace: true });
   }
 
-  const visible = (item: NavItem) => !item.ownerOnly || user?.role === 'OWNER';
+  const visible = (item: NavItem) => !item.ownerOnly || hasOwnerPowers(user);
 
   return (
     <div className="app-shell">

@@ -16,7 +16,8 @@
     "backup": "tsx src/backup/createBackup.ts",
     "restore": "tsx src/backup/restoreBackup.ts",
     "reconcile": "tsx src/scripts/reconcile.ts",
-    "reset:books": "tsx src/scripts/resetBooks.ts"
+    "reset:books": "tsx src/scripts/resetBooks.ts",
+    "superadmin:create": "tsx src/scripts/createSuperAdmin.ts"
   },
   "dependencies": {
     "@prisma/client": "^5.20.0",

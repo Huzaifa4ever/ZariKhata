@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useAuth } from '../auth/AuthContext';
+import { hasOwnerPowers } from '../api/types';
 
 const ADMIN_MODE_KEY = 'zarikhata_admin_mode';
 
@@ -39,7 +40,7 @@ export function AdminModeProvider({ children }: { children: ReactNode }) {
     }
   });
 
-  const available = user?.role === 'OWNER';
+  const available = hasOwnerPowers(user);
 
   const setEnabled = useCallback((next: boolean) => {
     setOn(next);

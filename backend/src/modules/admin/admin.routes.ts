@@ -1274,6 +1274,10 @@ adminRouter.delete('/users/:id', async (req, res, next) => {
     await runInTransaction(async (tx) => {
       const user = await tx.user.findFirst({ where: { id, businessId } });
       if (!user) throw AppError.notFound('User not found');
+      // The maintainer's account is not the owner's to remove.
+      if (user.role === 'SUPER_ADMIN' && req.user!.role !== 'SUPER_ADMIN') {
+        throw AppError.notFound('User not found');
+      }
 
       const [sales, purchases, expenses, products, salaries] = await Promise.all([
         tx.sale.count({ where: { createdByUserId: id } }),
