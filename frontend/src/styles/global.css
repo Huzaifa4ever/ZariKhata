@@ -1530,6 +1530,14 @@ table.data-table {
 
 .segmented {
   display: inline-flex;
+  /* Without this the buttons form one unbreakable row. The bar that holds
+     these wraps happily, but the row inside it did not, so on a 360px phone
+     the last option sat past the right edge of the screen - and because
+     nothing in that chain scrolls sideways, it could not be reached or
+     tapped at all. "Custom date range" was simply unavailable on a phone.
+     Five options is the most any of these carries, so one extra line is the
+     worst this ever costs. */
+  flex-wrap: wrap;
   padding: 3px;
   gap: 2px;
   background: var(--surface-3);
