@@ -2385,12 +2385,6 @@ textarea:focus {
   color: var(--text-3);
 }
 
-@media (max-width: 1100px) {
-  .settings-layout {
-    grid-template-columns: 1fr;
-  }
-}
-
 /* ============================== SELECT CHROME ============================= */
 /* Native selects render their own arrow in a platform style that clashes with
    everything else here, and on dark mode Chrome draws it near-black. One
@@ -3035,7 +3029,6 @@ select option {
 @media (max-width: 1024px) {
   .chart-grid,
   .chart-grid.narrow,
-  .settings-layout,
   .ledger-split {
     grid-template-columns: 1fr;
   }
