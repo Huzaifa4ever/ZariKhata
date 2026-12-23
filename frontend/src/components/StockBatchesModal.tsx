@@ -15,12 +15,14 @@ import { useQuery } from '@tanstack/react-query';
 import { Modal } from './Modal';
 import { LoadingState, ErrorBanner, EmptyState } from './StatusBits';
 import * as api from '../api/resources';
-import { formatMoney, formatDate } from '../lib/format';
+import { formatMoney, formatDate, toIsoDate } from '../lib/format';
 import type { ProductBatch } from '../api/types';
 
 /** Days from today, in whole days, negative once it is in the past. */
 function daysUntil(iso: string): number {
-  const then = new Date(`${iso.slice(0, 10)}T12:00:00+05:00`).getTime();
+  // The business day, not the UTC one: an expiry of 23 Dec is stored as
+  // 22 Dec 19:00Z, so slicing reported it expiring a day early.
+  const then = new Date(`${toIsoDate(iso)}T12:00:00+05:00`).getTime();
   const now = new Date().setHours(12, 0, 0, 0);
   return Math.round((then - now) / 86_400_000);
 }

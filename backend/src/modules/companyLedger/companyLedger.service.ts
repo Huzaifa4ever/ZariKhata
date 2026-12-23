@@ -22,7 +22,7 @@ import { recordLedgerEntry } from '../../lib/ledger';
 import { getSupplierPosition, listUnappliedPayments, applyCreditToPurchase } from '../../lib/supplierCredit';
 import { writeAuditLog } from '../../lib/audit';
 import { AppError } from '../../lib/errors';
-import { parseBusinessDate } from '../../lib/dates';
+import { parseBusinessDate, formatBusinessDate } from '../../lib/dates';
 
 const Decimal = Prisma.Decimal;
 
@@ -91,8 +91,8 @@ export async function listCompanies(businessId: number, q?: string) {
         unappliedPayments: position.unappliedPayments.toFixed(2),
         /** Operating costs about this company. Never part of the balance. */
         relatedExpenses: new Decimal(expenses._sum.amount?.toString() ?? 0).toFixed(2),
-        lastPurchaseDate: lastPurchase ? lastPurchase.invoiceDate.toISOString().slice(0, 10) : null,
-        lastPaymentDate: lastPayment ? lastPayment.paymentDate.toISOString().slice(0, 10) : null,
+        lastPurchaseDate: lastPurchase ? formatBusinessDate(lastPurchase.invoiceDate) : null,
+        lastPaymentDate: lastPayment ? formatBusinessDate(lastPayment.paymentDate) : null,
       };
     }),
   );
@@ -308,7 +308,7 @@ export async function getCompanyLedger(
 
     rows.push({
       id: entry.id,
-      date: entry.entryDate.toISOString().slice(0, 10),
+      date: formatBusinessDate(entry.entryDate),
       ...detail,
       debit: isDebit ? amount.toFixed(2) : '',
       credit: isDebit ? '' : amount.toFixed(2),
@@ -321,7 +321,7 @@ export async function getCompanyLedger(
   for (const expense of expenses) {
     rows.push({
       id: -expense.id,
-      date: expense.expenseDate.toISOString().slice(0, 10),
+      date: formatBusinessDate(expense.expenseDate),
       type: 'EXPENSE' as LedgerRowType,
       reference: expense.category?.name ?? 'Expense',
       description: expense.description || `${expense.category?.name ?? 'Expense'} relating to ${supplier.name}`,
@@ -387,8 +387,8 @@ export async function getCompanyLedger(
       relatedExpenses: lifetimeExpenseTotal.toFixed(2),
     },
     period: {
-      from: from ? from.toISOString().slice(0, 10) : null,
-      to: to ? to.toISOString().slice(0, 10) : null,
+      from: from ? formatBusinessDate(from) : null,
+      to: to ? formatBusinessDate(to) : null,
       openingBalance: openingForRange.toFixed(2),
       purchases: periodPurchases.toFixed(2),
       payments: periodPayments.toFixed(2),
@@ -402,7 +402,7 @@ export async function getCompanyLedger(
       .map((p) => ({
         id: p.id,
         invoiceNumber: p.invoiceNumber,
-        invoiceDate: p.invoiceDate.toISOString().slice(0, 10),
+        invoiceDate: formatBusinessDate(p.invoiceDate),
         total: p.total.toString(),
         amountPaid: p.amountPaid.toString(),
         balance: p.balance.toString(),
@@ -411,7 +411,7 @@ export async function getCompanyLedger(
       })),
     unappliedPayments: unapplied.map((p) => ({
       id: p.id,
-      date: p.paymentDate.toISOString().slice(0, 10),
+      date: formatBusinessDate(p.paymentDate),
       amount: p.amount.toFixed(2),
       allocated: p.allocated.toFixed(2),
       unapplied: p.unapplied.toFixed(2),

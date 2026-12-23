@@ -14,7 +14,7 @@ import { LoadingState, ErrorBanner, EmptyState } from './StatusBits';
 import * as api from '../api/resources';
 import { ApiError } from '../api/client';
 import { useAdminMode } from '../admin/AdminMode';
-import { formatMoney, formatDate, todayIsoDate } from '../lib/format';
+import { formatMoney, formatDate, todayIsoDate, toIsoDate } from '../lib/format';
 import type { Account } from '../api/types';
 
 /** "FarmerPayment" is not a sentence. Say what actually happened. */
@@ -55,7 +55,9 @@ export function AccountStatementModal({ account, onClose }: { account: Account; 
     const all = data?.transactions ?? [];
     return all
       .filter((t) => {
-        const day = t.txnDate.slice(0, 10);
+        // The shop's day, not UTC: a 23 Dec entry is stored at 22 Dec
+        // 19:00Z, so slicing dropped it from a 23-23 Dec filter.
+        const day = toIsoDate(t.txnDate);
         return (!from || day >= from) && (!to || day <= to);
       })
       .reverse();

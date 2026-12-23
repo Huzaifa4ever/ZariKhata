@@ -4,7 +4,7 @@ import { prisma } from '../../db/prisma';
 import { requireAuth } from '../../middleware/auth';
 import { parseDateRange } from '../../lib/dateRangeParam';
 import { toCsv } from '../../lib/csv';
-import { startOfBusinessMonth, endOfBusinessMonth, startOfBusinessYear, endOfBusinessYear } from '../../lib/dates';
+import { startOfBusinessMonth, endOfBusinessMonth, startOfBusinessYear, endOfBusinessYear, formatBusinessDate } from '../../lib/dates';
 import * as analytics from '../../lib/analytics';
 import { getFarmerBalance, getSupplierBalance } from '../../lib/ledger';
 import { getAccountBalance } from '../../lib/accountLedger';
@@ -75,7 +75,7 @@ reportRouter.get('/sales', async (req, res, next) => {
     });
     const rows = sales.map((s) => ({
       invoiceNumber: s.invoiceNumber,
-      date: s.invoiceDate.toISOString().slice(0, 10),
+      date: formatBusinessDate(s.invoiceDate),
       farmer: s.farmer?.name ?? s.customerName ?? 'Walk-in customer',
       // Carried so the report table can open the farmer's record. Null for a
       // walk-in, which has no account to open.
@@ -101,7 +101,7 @@ reportRouter.get('/purchases', async (req, res, next) => {
     });
     const rows = purchases.map((p) => ({
       invoiceNumber: p.invoiceNumber,
-      date: p.invoiceDate.toISOString().slice(0, 10),
+      date: formatBusinessDate(p.invoiceDate),
       supplier: p.supplier.name,
       supplierId: p.supplierId,
       total: p.total.toString(),
@@ -262,14 +262,14 @@ reportRouter.get('/farmer-statement/:farmerId', async (req, res, next) => {
         totalInvoiced: lifeCharged.toFixed(2),
         totalPaid: lifePaid.toFixed(2),
         balance: lifeBalance.toFixed(2),
-        firstTrade: allEntries.length ? allEntries[0].entryDate.toISOString().slice(0, 10) : null,
-        lastTrade: allEntries.length ? allEntries[allEntries.length - 1].entryDate.toISOString().slice(0, 10) : null,
+        firstTrade: allEntries.length ? formatBusinessDate(allEntries[0].entryDate) : null,
+        lastTrade: allEntries.length ? formatBusinessDate(allEntries[allEntries.length - 1].entryDate) : null,
         entryCount: allEntries.length,
       },
       sales: sales.map((s) => ({
         id: s.id,
         invoiceNumber: s.invoiceNumber,
-        date: s.invoiceDate.toISOString().slice(0, 10),
+        date: formatBusinessDate(s.invoiceDate),
         items: s.items.length,
         total: s.total.toString(),
         amountPaid: s.amountPaid.toString(),
@@ -301,7 +301,7 @@ reportRouter.get('/farmer-statement/:farmerId', async (req, res, next) => {
         // admin-mode edit and delete without a second round trip.
         id: p.id,
         accountId: p.accountId,
-        date: p.paymentDate.toISOString().slice(0, 10),
+        date: formatBusinessDate(p.paymentDate),
         amount: p.amount.toString(),
         method: p.method,
         account: p.account?.name ?? '-',
@@ -398,15 +398,15 @@ reportRouter.get('/supplier-statement/:supplierId', async (req, res, next) => {
         totalInvoiced: lifeCharged.toFixed(2),
         totalPaid: lifePaid.toFixed(2),
         balance: lifeBalance.toFixed(2),
-        firstTrade: allEntries.length ? allEntries[0].entryDate.toISOString().slice(0, 10) : null,
-        lastTrade: allEntries.length ? allEntries[allEntries.length - 1].entryDate.toISOString().slice(0, 10) : null,
+        firstTrade: allEntries.length ? formatBusinessDate(allEntries[0].entryDate) : null,
+        lastTrade: allEntries.length ? formatBusinessDate(allEntries[allEntries.length - 1].entryDate) : null,
         entryCount: allEntries.length,
       },
       purchases: purchases.map((p) => ({
         id: p.id,
         invoiceNumber: p.invoiceNumber,
         supplierInvoiceNumber: p.supplierInvoiceNumber ?? '',
-        date: p.invoiceDate.toISOString().slice(0, 10),
+        date: formatBusinessDate(p.invoiceDate),
         items: p.items.length,
         total: p.total.toString(),
         amountPaid: p.amountPaid.toString(),
@@ -432,7 +432,7 @@ reportRouter.get('/supplier-statement/:supplierId', async (req, res, next) => {
       // Line-level detail: which products, how many, at what price.
       lines: purchases.flatMap((p) =>
         p.items.map((i) => ({
-          date: p.invoiceDate.toISOString().slice(0, 10),
+          date: formatBusinessDate(p.invoiceDate),
           invoiceNumber: p.invoiceNumber,
           product: i.product.name,
           sku: i.product.sku,
@@ -444,7 +444,7 @@ reportRouter.get('/supplier-statement/:supplierId', async (req, res, next) => {
       payments: payments.map((p) => ({
         id: p.id,
         accountId: p.accountId,
-        date: p.paymentDate.toISOString().slice(0, 10),
+        date: formatBusinessDate(p.paymentDate),
         amount: p.amount.toString(),
         method: p.method,
         account: p.account?.name ?? '-',
@@ -480,8 +480,8 @@ reportRouter.get('/invoice/:invoiceNumber', async (req, res, next) => {
       return res.json({
         kind: 'SALE',
         invoiceNumber: sale.invoiceNumber,
-        date: sale.invoiceDate.toISOString().slice(0, 10),
-        dueDate: sale.dueDate ? sale.dueDate.toISOString().slice(0, 10) : '',
+        date: formatBusinessDate(sale.invoiceDate),
+        dueDate: sale.dueDate ? formatBusinessDate(sale.dueDate) : '',
         party: {
           id: sale.farmerId ?? 0,
           kind: 'FARMER',
@@ -513,7 +513,7 @@ reportRouter.get('/invoice/:invoiceNumber', async (req, res, next) => {
         status: sale.status,
         notes: sale.notes ?? '',
         payments: sale.paymentAllocations.map((a) => ({
-          date: a.farmerPayment.paymentDate.toISOString().slice(0, 10),
+          date: formatBusinessDate(a.farmerPayment.paymentDate),
           amount: a.allocatedAmount.toString(),
           method: a.farmerPayment.method,
           account: a.farmerPayment.account?.name ?? '-',
@@ -536,8 +536,8 @@ reportRouter.get('/invoice/:invoiceNumber', async (req, res, next) => {
       kind: 'PURCHASE',
       invoiceNumber: purchase.invoiceNumber,
       supplierInvoiceNumber: purchase.supplierInvoiceNumber ?? '',
-      date: purchase.invoiceDate.toISOString().slice(0, 10),
-      dueDate: purchase.dueDate ? purchase.dueDate.toISOString().slice(0, 10) : '',
+      date: formatBusinessDate(purchase.invoiceDate),
+      dueDate: purchase.dueDate ? formatBusinessDate(purchase.dueDate) : '',
       party: { id: purchase.supplierId, kind: 'SUPPLIER', name: purchase.supplier.name, phone: purchase.supplier.phone ?? '', village: '' },
       lines: purchase.items.map((i) => ({
         product: i.product.name,
@@ -558,7 +558,7 @@ reportRouter.get('/invoice/:invoiceNumber', async (req, res, next) => {
       status: purchase.status,
       notes: purchase.notes ?? '',
       payments: purchase.paymentAllocations.map((a) => ({
-        date: a.supplierPayment.paymentDate.toISOString().slice(0, 10),
+        date: formatBusinessDate(a.supplierPayment.paymentDate),
         amount: a.allocatedAmount.toString(),
         method: a.supplierPayment.method,
         account: a.supplierPayment.account?.name ?? '-',
@@ -615,7 +615,7 @@ reportRouter.get('/expenses', async (req, res, next) => {
       byCategory.set(key, (byCategory.get(key) ?? new Decimal(0)).plus(e.amount.toString()));
     }
     const rows = expenses.map((e) => ({
-      date: e.expenseDate.toISOString().slice(0, 10),
+      date: formatBusinessDate(e.expenseDate),
       category: e.category.name,
       account: e.account.name,
       amount: e.amount.toString(),

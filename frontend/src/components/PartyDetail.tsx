@@ -301,7 +301,7 @@ export function PartyDetail({ party, onClose }: { party: PartyRef; onClose: () =
 
           {tab === 'account' && (
             <Table
-              rows={entries.map((e) => ({ ...e, date: String(e.date).slice(0, 10) }))}
+              rows={entries.map((e) => ({ ...e, date: formatDate(e.date) }))}
               cols={[
                 ['date', 'Date'],
                 ['description', 'Details'],

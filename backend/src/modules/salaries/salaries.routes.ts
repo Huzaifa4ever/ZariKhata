@@ -142,7 +142,7 @@ salaryRouter.get('/', async (req, res, next) => {
         monthlySalary: u.monthlySalary?.toString() ?? '',
         status: paid ? 'PAID' : 'UNPAID',
         paidAmount: paid ? paid.amount.toString() : '0.00',
-        paidDate: paid ? paid.paidDate.toISOString().slice(0, 10) : '',
+        paidDate: paid ? formatBusinessDate(paid.paidDate) : '',
         account: paid?.expense?.account?.name ?? '',
         outstanding: paid ? '0.00' : due.toFixed(2),
         advanceOutstanding: advance.toFixed(2),
@@ -310,7 +310,7 @@ salaryRouter.post('/pay', async (req, res, next) => {
       id: result.payment.id,
       employee: result.employee.name,
       amount: result.payment.amount.toString(),
-      paidDate: result.payment.paidDate.toISOString().slice(0, 10),
+      paidDate: formatBusinessDate(result.payment.paidDate),
       account: result.account.name,
       period: result.label,
     });
@@ -383,7 +383,7 @@ salaryRouter.get('/history/:userId', async (req, res, next) => {
       totalPaid: total.toFixed(2),
       rows: payments.map((p) => ({
         period: `${String(p.periodMonth).padStart(2, '0')}/${p.periodYear}`,
-        paidDate: p.paidDate.toISOString().slice(0, 10),
+        paidDate: formatBusinessDate(p.paidDate),
         amount: p.amount.toString(),
         account: p.expense?.account?.name ?? '-',
         notes: p.notes ?? '',
@@ -479,7 +479,7 @@ salaryRouter.get('/advances/:userId', async (req, res, next) => {
       outstanding: outstanding.toFixed(2),
       rows: rows.map((r) => ({
         id: r.id,
-        date: r.takenDate.toISOString().slice(0, 10),
+        date: formatBusinessDate(r.takenDate),
         amount: r.amount.toString(),
         account: r.account?.name ?? '-',
         notes: r.notes ?? '',

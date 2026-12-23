@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { formatBusinessDate } from '../../lib/dates';
 import { z } from 'zod';
 import { prisma } from '../../db/prisma';
 import { requireAuth, requireRole } from '../../middleware/auth';
@@ -151,7 +152,7 @@ supplierRouter.get('/:id/catalogue', async (req, res, next) => {
         unit: item.product.unit,
         lastCost: item.unitCost.toString(),
         sellingPrice: item.product.sellingPrice.toString(),
-        lastOrdered: item.purchase.invoiceDate.toISOString().slice(0, 10),
+        lastOrdered: formatBusinessDate(item.purchase.invoiceDate),
         lastInvoice: item.purchase.invoiceNumber,
         totalQuantity: qty,
         timesOrdered: 1,

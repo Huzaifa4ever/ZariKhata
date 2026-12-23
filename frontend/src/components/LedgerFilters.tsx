@@ -13,6 +13,7 @@
  */
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { IconSearch } from './icons';
+import { toIsoDate } from '../lib/format';
 
 export const PAGE_SIZE = 50;
 
@@ -170,9 +171,16 @@ export function textMatches(haystack: string, query: string): boolean {
     .every((word) => hay.includes(word));
 }
 
-/** Compares the day part only, so the "to" date is inclusive. */
+/**
+ * Compares the day part only, so the "to" date is inclusive.
+ *
+ * The day has to be read in the shop's timezone, not UTC. A date-only value
+ * is stored as Karachi midnight, which is 19:00 the previous day in UTC - so
+ * slicing the ISO string put every such record a day early and quietly
+ * dropped it from a range that should have matched it.
+ */
 export function withinRange(iso: string, range: DateRange): boolean {
-  const day = iso.slice(0, 10);
+  const day = toIsoDate(iso);
   if (range.from && day < range.from) return false;
   if (range.to && day > range.to) return false;
   return true;

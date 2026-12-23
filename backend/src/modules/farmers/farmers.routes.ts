@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { formatBusinessDate } from '../../lib/dates';
 import { z } from 'zod';
 import { prisma } from '../../db/prisma';
 import { requireAuth, requireRole } from '../../middleware/auth';
@@ -164,7 +165,7 @@ farmerRouter.get('/:id/products', async (req, res, next) => {
         unit: item.product.unit,
         lastPrice: item.unitPrice.toString(),
         currentPrice: item.product.sellingPrice.toString(),
-        lastBought: item.sale.invoiceDate.toISOString().slice(0, 10),
+        lastBought: formatBusinessDate(item.sale.invoiceDate),
         lastInvoice: item.sale.invoiceNumber,
         totalQuantity: qty,
         totalValue: value,
