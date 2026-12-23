@@ -16,7 +16,7 @@ const Decimal = Prisma.Decimal;
 export const reportRouter = Router();
 reportRouter.use(requireAuth);
 
-// Lists every report this API exposes and where to find it — useful for a
+// Lists every report this API exposes and where to find it - useful for a
 // thin client that wants to build a reports menu without hardcoding paths.
 reportRouter.get('/', (_req, res) => {
   res.json({
@@ -171,7 +171,7 @@ reportRouter.get('/farmer-ledger/:farmerId', async (req, res, next) => {
  * Everything about one farmer in a single call: who they are, what they were
  * charged, what they paid, every invoice and receipt, and a running balance.
  * The Reports page prints this as one A4 statement, so it has to be one
- * request — stitching four endpoints together client-side gave inconsistent
+ * request - stitching four endpoints together client-side gave inconsistent
  * snapshots when a sale landed mid-render.
  */
 reportRouter.get('/farmer-statement/:farmerId', async (req, res, next) => {

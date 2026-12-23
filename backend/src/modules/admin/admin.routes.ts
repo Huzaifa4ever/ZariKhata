@@ -3,7 +3,7 @@
  *
  * The whole accounting model is append-only: balances are derived by summing
  * ledger entries, stock movements and account transactions, never by editing a
- * stored total. So a delete here is not a row drop — it removes the record
+ * stored total. So a delete here is not a row drop - it removes the record
  * *and every artifact it created*, inside one transaction, so the derived
  * balances stay correct afterwards. Deleting a sale, for example, must also
  * remove its ledger entry, its stock movements and any payment allocations
@@ -94,7 +94,7 @@ const expenseUpdateSchema = z.object({
 /**
  * Correcting an expense after the fact. The amount and the account both move
  * money, so the old account transaction is removed and a fresh one posted
- * rather than patched in place — that keeps the derived account balance
+ * rather than patched in place - that keeps the derived account balance
  * correct whether the amount changed, the account changed, or both.
  */
 adminRouter.patch('/expenses/:id', async (req, res, next) => {
@@ -183,7 +183,7 @@ adminRouter.delete('/sales/:id', async (req, res, next) => {
       await audit(tx, req, 'Sale', id, sale);
 
       // Payments allocated to this invoice become unallocated rather than
-      // vanishing — the farmer really did hand over that money.
+      // vanishing - the farmer really did hand over that money.
       await tx.farmerPaymentAllocation.deleteMany({ where: { saleId: id } });
       await clearArtifacts(tx, businessId, 'Sale', id);
       await tx.saleItem.deleteMany({ where: { saleId: id } });
@@ -307,7 +307,7 @@ const saleUpdateSchema = z.object({
  * field patch: the invoice's stock movements, FIFO batch consumption and
  * ledger entry all have to be unwound before the new lines can be costed, or
  * the second set of movements would stack on top of the first. The invoice
- * keeps its id and its number — it is the same document, corrected — and any
+ * keeps its id and its number - it is the same document, corrected - and any
  * payments already allocated to it survive untouched.
  */
 adminRouter.patch('/sales/:id', async (req, res, next) => {

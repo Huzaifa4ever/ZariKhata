@@ -125,8 +125,8 @@ farmerRouter.get('/:id/ledger', async (req, res, next) => {
 /**
  * Everything this farmer has ever bought, grouped by product.
  *
- * Answers the question the owner actually asks at the counter — "what does
- * he usually take?" — which otherwise means opening every invoice one by one.
+ * Answers the question the owner actually asks at the counter - "what does
+ * he usually take?" - which otherwise means opening every invoice one by one.
  * `lastPrice` is what they were charged most recently, so a repeat sale can
  * be priced consistently.
  */

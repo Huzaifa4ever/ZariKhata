@@ -20,7 +20,7 @@ export interface FifoResult {
  * oldest-received) first, recording one StockMovement per batch actually
  * touched. Takes a row lock on the Product first so two concurrent sales
  * against the same product can't both read the same "available" batches and
- * oversell — the second transaction blocks on the lock until the first
+ * oversell - the second transaction blocks on the lock until the first
  * commits its stock movements.
  */
 export async function consumeBatchesFifo(

@@ -28,7 +28,7 @@ export async function getBatchStock(tx: Tx, batchId: number): Promise<Prisma.Dec
  * Records a stock movement and, for outgoing movements (negative
  * quantityChange), verifies against the ledger total first so two
  * concurrent sales can't oversell the same remaining stock. Call this
- * inside a prisma.$transaction — MySQL's default REPEATABLE READ combined
+ * inside a prisma.$transaction - MySQL's default REPEATABLE READ combined
  * with the row lock from the immediately-preceding SELECT ... is not enough
  * on its own, so we re-check with a fresh read guarded by the transaction's
  * serialized writes to the same product (see purchases/sales services,
@@ -96,7 +96,7 @@ export async function lockProductRow(tx: Tx, productId: number): Promise<void> {
  * Undo every stock movement a document posted, and delete the rows.
  *
  * `ProductBatch.quantityRemaining` is a stored counter that recordStockMovement
- * maintains, so deleting movement rows on their own leaves it stale — the
+ * maintains, so deleting movement rows on their own leaves it stale - the
  * product-level total (summed from movements) would be right while the batch
  * counter, which FIFO consumption and stock valuation both read, would be
  * wrong. Each movement is reversed against its batch before the rows go.

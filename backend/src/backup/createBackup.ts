@@ -1,11 +1,11 @@
 // Creates a complete logical backup of the database (mysqldump, gzip
 // compressed) independent of whatever backup the database host itself
-// might offer — see docs/BACKUP.md once written for the full retention and
+// might offer - see docs/BACKUP.md once written for the full retention and
 // restore story. Run with: npm run backup
 //
 // Requires the `mysqldump` client binary on PATH (Ubuntu/Debian:
 // `sudo apt-get install default-mysql-client`). It is never installed by
-// this script — installing packages is a step for a human with sudo, not
+// this script - installing packages is a step for a human with sudo, not
 // something application code should do silently.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -77,7 +77,7 @@ function sha256File(filePath: string): Promise<string> {
  * every backup from the last RETENTION_DAILY_DAYS days, and for anything
  * older than that, keep only the first backup of each calendar month. This
  * is a retention policy on *backup files*, not on business records in the
- * database — those are never deleted by this or any other script.
+ * database - those are never deleted by this or any other script.
  */
 async function applyRetention(businessId: number) {
   const files = (await fs.promises.readdir(BACKUP_DIR))

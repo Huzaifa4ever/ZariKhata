@@ -64,9 +64,9 @@ export async function getExpensesTotal(businessId: number, range: DateRange) {
 }
 
 /**
- * Gross profit for the period = (sale revenue − returned revenue) − (COGS −
+ * Gross profit for the period = (sale revenue - returned revenue) - (COGS -
  * returned COGS). A return is counted in the period it happens, not
- * retroactively against the original sale's period — simplest to reason
+ * retroactively against the original sale's period - simplest to reason
  * about and matches how a shopkeeper actually experiences "this month's
  * numbers changed because of a return today."
  */

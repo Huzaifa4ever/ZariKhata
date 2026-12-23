@@ -67,7 +67,7 @@ userRouter.get('/me', async (req, res, next) => {
 /**
  * Self-service account edits. Deliberately NOT owner-gated: an employee has to
  * be able to change their own password. Role and isActive are absent on purpose
- * — you cannot promote yourself here; that stays on the owner-only route below.
+ * - you cannot promote yourself here; that stays on the owner-only route below.
  */
 userRouter.patch('/me', async (req, res, next) => {
   try {

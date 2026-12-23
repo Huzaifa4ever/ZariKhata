@@ -1,6 +1,6 @@
 // Restores a backup created by createBackup.ts. SAFE BY DEFAULT: unless you
 // pass --overwrite-existing, it creates a brand-new, uniquely-named database
-// and restores into that — it will never touch an existing database unless
+// and restores into that - it will never touch an existing database unless
 // you explicitly say so. This is also how to test that a backup is actually
 // restorable (Phase 14's "test a restore into a separate temporary database
 // before claiming recovery works").
@@ -40,7 +40,7 @@ async function restoreDump(db: ReturnType<typeof parseDatabaseUrl>, database: st
   proc.stderr.on('data', (c) => { stderr += c.toString(); });
 
   // Feeding stdin finishing (pipeline resolving) only means every byte was
-  // written — mysql can still be mid-way through executing the buffered
+  // written - mysql can still be mid-way through executing the buffered
   // statements. Must also wait for the process to actually exit before
   // treating the restore as done, or a sanity check right after can race
   // ahead of table creation.
@@ -120,7 +120,7 @@ async function main() {
     await restoreDump(db, tempDb, dumpFile);
     await sanityCheck(db, tempDb);
     console.log(`\nRestore verified successfully in "${tempDb}".`);
-    console.log(`This database was only created to prove the backup restores cleanly — drop it when done:`);
+    console.log(`This database was only created to prove the backup restores cleanly - drop it when done:`);
     console.log(`  mysql -h ${db.host} -P ${db.port} -u ${db.user} -p -e "DROP DATABASE \`${tempDb}\`;"`);
   }
 }

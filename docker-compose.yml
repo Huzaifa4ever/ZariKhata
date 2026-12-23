@@ -1,7 +1,7 @@
 services:
   # Local development database. This mirrors what the Electron app's bundled
   # portable MySQL looks like on an end user's PC (see desktop/src/localMysql.ts)
-  # — a plain, single MySQL instance with no special configuration, since
+  # - a plain, single MySQL instance with no special configuration, since
   # this is a single-machine, offline-only application with no cloud
   # counterpart to keep ids disjoint from.
   mysql:

@@ -41,7 +41,7 @@ export function createApp() {
   app.use(
     cors({
       origin: env.corsOrigins,
-      credentials: false, // bearer-token auth, not cookies — see lib/session.ts
+      credentials: false, // bearer-token auth, not cookies - see lib/session.ts
     }),
   );
   app.use(express.json({ limit: '2mb' }));

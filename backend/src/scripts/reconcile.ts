@@ -2,7 +2,7 @@
 // independent recomputation from the underlying transaction rows. Run this
 // periodically (or after a suspicious bug report) with:
 //   npm run reconcile
-// It never writes anything — it only reports. A drift here means either a
+// It never writes anything - it only reports. A drift here means either a
 // bug slipped through, or the database was edited by hand outside the app
 // (which should never happen on a production deployment).
 import { Prisma } from '@prisma/client';

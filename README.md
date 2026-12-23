@@ -39,7 +39,7 @@ one inverted into the other - see `brand/README.md`.
 
 ### Prerequisites
 - Node.js 20+
-- Docker (for local MySQL) — or your own MySQL 8 server
+- Docker (for local MySQL) - or your own MySQL 8 server
 - `mysql-client` / `default-mysql-client` package if you want to run `npm run backup` / `npm run restore` locally (not required for normal development)
 
 ### 1. Install and start the database
@@ -124,7 +124,7 @@ Asia/Karachi.
 ## Accounting model
 
 Transaction-ledger-based with verifiable derived balances (not full
-double-entry bookkeeping) — see the top of `backend/prisma/schema.prisma`
+double-entry bookkeeping) - see the top of `backend/prisma/schema.prisma`
 for the full rationale.
 
 ### Company (supplier) money
@@ -135,13 +135,13 @@ them as one is how supplier accounting goes wrong:
 
 | Figure | What it means |
 |---|---|
-| Advance / credit balance | The ledger answer: opening + debits − credits. Negative means the company is holding our money. |
-| Unapplied payments | The allocation answer: money paid that is not yet matched to any invoice — the pool a purchase can draw on. |
+| Advance / credit balance | The ledger answer: opening + debits - credits. Negative means the company is holding our money. |
+| Unapplied payments | The allocation answer: money paid that is not yet matched to any invoice - the pool a purchase can draw on. |
 
 They agree whenever an account started at zero, and diverge when there was an
 opening balance (an opening balance is not an invoice, so nothing can be
 allocated to it). Applying credit to a purchase writes an allocation row and
-nothing else — no second ledger entry, no second account transaction — because
+nothing else - no second ledger entry, no second account transaction - because
 the money left the drawer when the payment was recorded. See
 `backend/src/lib/supplierCredit.ts`.
 

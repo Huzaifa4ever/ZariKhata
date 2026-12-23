@@ -118,7 +118,7 @@ supplierRouter.get('/:id/ledger', async (req, res, next) => {
  *
  * Built from purchase history rather than the preferred-supplier field alone,
  * because the question the owner is asking is "what do I order from them, and
- * what did it cost" — which only the invoices know. `lastCost` is the most
+ * what did it cost" - which only the invoices know. `lastCost` is the most
  * recent price they charged; `sellingPrice` is what the shop charges, so the
  * two sit side by side with the margin worked out.
  */

@@ -5,7 +5,7 @@ import { ensureInvoiceSequences } from '../../lib/invoiceNumber';
 import { hashPassword } from '../../lib/password';
 import { AppError } from '../../lib/errors';
 
-// There is no public "sign up" endpoint — this is a one-time action, gated
+// There is no public "sign up" endpoint - this is a one-time action, gated
 // by "does a Business row already exist at all". Once the very first setup
 // completes, this permanently refuses to run again (see performInitialSetup
 // below), so it can never become a standing registration backdoor. This is

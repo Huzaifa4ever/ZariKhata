@@ -161,7 +161,7 @@ export function SettingsPage() {
             <h2>System</h2>
             <p>
               Whether your backups are running, how much room everything has left, and how the
-              server is coping. Nothing here changes anything — it is all read-only.
+              server is coping. Nothing here changes anything - it is all read-only.
             </p>
           </div>
           <SystemStatus />

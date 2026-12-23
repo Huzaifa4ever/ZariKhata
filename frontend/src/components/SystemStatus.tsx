@@ -96,7 +96,7 @@ function BackupsCard({ backups }: { backups: api.SystemSnapshot['backups'] }) {
                 <div className="muted" style={{ fontSize: 12 }}>{backups.lastSuccessLabel}</div>
               </>
             ) : (
-              '—'
+              '-'
             )}
           </span>
         </div>

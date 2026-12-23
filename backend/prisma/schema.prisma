@@ -4,7 +4,7 @@
 // (not full double-entry bookkeeping). Every balance a user sees (farmer
 // receivable, supplier payable, cash/bank balance, product stock) is the sum
 // of immutable, append-only movement rows (LedgerEntry, AccountTransaction,
-// StockMovement) plus the relevant opening balance — never an independently
+// StockMovement) plus the relevant opening balance - never an independently
 // edited number. Reversals (returns, voids) create new offsetting rows; they
 // never rewrite history. A reconciliation job can recompute every balance
 // from these tables and flag drift.

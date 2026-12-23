@@ -1,6 +1,6 @@
 // All business-date filtering (dashboard "today", monthly/yearly reports) is
 // done in Asia/Karachi local time, independent of the server's own timezone.
-// Pakistan has not observed DST since 2009, so PKT is a fixed UTC+05:00 —
+// Pakistan has not observed DST since 2009, so PKT is a fixed UTC+05:00 -
 // safe to hardcode for range math. Display formatting still goes through
 // Intl so the timezone name stays correct if that policy ever changes.
 
@@ -77,7 +77,7 @@ const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
  *
  * A bare `YYYY-MM-DD` (what every `<input type="date">` sends) has no timezone,
  * so `new Date(s)` reads it as UTC midnight. Our day/month/year windows are
- * Asia/Karachi local, which starts at 19:00 UTC the previous day — so a
+ * Asia/Karachi local, which starts at 19:00 UTC the previous day - so a
  * UTC-midnight value lands outside the business day it was meant for whenever
  * the UTC date and the Karachi date disagree, i.e. between 00:00 and 05:00 PKT.
  * That is what made a fresh expense show up in "this month" but not in "today".

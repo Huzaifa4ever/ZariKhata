@@ -168,7 +168,7 @@ export async function createProduct(businessId: number, userId: number, input: C
       const batch = await tx.productBatch.create({
         data: {
           productId: created.id,
-          // Expiry belongs to the batch, not the product — two deliveries of the
+          // Expiry belongs to the batch, not the product - two deliveries of the
           // same item expire on different dates. Opening stock is one batch, so
           // the expiry entered on the add-product form lands here.
           batchNumber: input.openingStockBatchNumber || null,
@@ -267,8 +267,8 @@ export async function adjustStock(businessId: number, userId: number, input: Sto
     let batchId = input.batchId;
 
     // Stock being added with an expiry date needs somewhere to record it, and
-    // expiry lives on the batch. Adding to an existing batch would be wrong —
-    // that batch has its own expiry — so this opens a new one.
+    // expiry lives on the batch. Adding to an existing batch would be wrong -
+    // that batch has its own expiry - so this opens a new one.
     if (!batchId && input.quantityChange > 0 && (input.expiryDate || input.batchNumber)) {
       const batch = await tx.productBatch.create({
         data: {

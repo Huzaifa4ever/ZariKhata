@@ -3,7 +3,7 @@
 // and then, only in non-production with SEED_DEMO_DATA=true, adds clearly-labeled
 // demo data so the app can be exercised without typing everything in by hand.
 //
-// This is the command-line way to bootstrap a business — the desktop app's
+// This is the command-line way to bootstrap a business - the desktop app's
 // first-run setup screen does the same thing over HTTP instead (see
 // src/modules/setup/), gated so it only ever works once: it refuses outright
 // the moment a Business row exists. Neither path is an open-ended public

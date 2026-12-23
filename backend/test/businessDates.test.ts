@@ -11,7 +11,7 @@ import {
  * Regression guard for the bug where a newly recorded expense showed up in the
  * dashboard's "this month" figure but not in "today": a date-only `YYYY-MM-DD`
  * was read as UTC midnight, which falls outside the Asia/Karachi business day
- * whenever the UTC and Karachi dates disagree — i.e. 00:00–05:00 local.
+ * whenever the UTC and Karachi dates disagree - i.e. 00:00-05:00 local.
  */
 describe('business dates', () => {
   it('pins a date-only value to Karachi midnight, not UTC midnight', () => {

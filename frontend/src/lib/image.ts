@@ -1,7 +1,7 @@
 /**
  * Turn a picked file into a small square-ish JPEG data URL.
  *
- * Product photos come straight off a phone - 3–8MB is normal - and they get
+ * Product photos come straight off a phone - 3-8MB is normal - and they get
  * stored in the product row, which is backed up with the database. Downsizing
  * on the client keeps a thousand products in the low tens of megabytes instead
  * of several gigabytes, and means the backend never has to handle a big upload.

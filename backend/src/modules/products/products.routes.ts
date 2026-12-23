@@ -42,7 +42,7 @@ const MAX_IMAGE_CHARS = 1_400_000;
 const imageDataSchema = z
   .string()
   .regex(/^data:image\/(png|jpeg|webp);base64,/, 'Product image must be a PNG, JPEG or WebP data URL')
-  .max(MAX_IMAGE_CHARS, 'Product image is too large — use a photo under about 1MB')
+  .max(MAX_IMAGE_CHARS, 'Product image is too large - use a photo under about 1MB')
   .nullable()
   .optional();
 

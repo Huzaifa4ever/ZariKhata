@@ -32,15 +32,15 @@ describe('sizes', () => {
 
   it('distinguishes nothing-recorded from nothing-stored', () => {
     // No backup on file. Must not read as a backup of zero bytes.
-    expect(formatBytes(null)).toBe('—');
-    expect(formatBytes(undefined)).toBe('—');
+    expect(formatBytes(null)).toBe('-');
+    expect(formatBytes(undefined)).toBe('-');
     // A real, measured zero still prints as one.
     expect(formatBytes(0)).toBe('0 B');
   });
 
   it('refuses nonsense rather than printing NaN on the page', () => {
-    expect(formatBytes(Number.NaN)).toBe('—');
-    expect(formatBytes(-5)).toBe('—');
+    expect(formatBytes(Number.NaN)).toBe('-');
+    expect(formatBytes(-5)).toBe('-');
   });
 });
 
@@ -64,9 +64,9 @@ describe('spans of time', () => {
   });
 
   it('gives a dash rather than a number for a span it was never given', () => {
-    expect(formatDuration(null)).toBe('—');
-    expect(formatDuration(undefined)).toBe('—');
-    expect(formatDuration(Number.NaN)).toBe('—');
+    expect(formatDuration(null)).toBe('-');
+    expect(formatDuration(undefined)).toBe('-');
+    expect(formatDuration(Number.NaN)).toBe('-');
   });
 });
 
@@ -87,8 +87,8 @@ describe('how long ago', () => {
   });
 
   it('gives a dash for a timestamp that is missing or unreadable', () => {
-    expect(timeAgo(null, NOW)).toBe('—');
-    expect(timeAgo('', NOW)).toBe('—');
-    expect(timeAgo('not a date', NOW)).toBe('—');
+    expect(timeAgo(null, NOW)).toBe('-');
+    expect(timeAgo('', NOW)).toBe('-');
+    expect(timeAgo('not a date', NOW)).toBe('-');
   });
 });

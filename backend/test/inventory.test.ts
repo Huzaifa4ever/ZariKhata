@@ -93,7 +93,7 @@ describe('inventory', () => {
 
     const [a, b] = await Promise.all([sell(), sell()]);
     const statuses = [a.status, b.status].sort();
-    // Exactly one of the two should succeed (10 in stock, each wants 8 — both can't fit).
+    // Exactly one of the two should succeed (10 in stock, each wants 8 - both can't fit).
     expect(statuses).toEqual([201, 409]);
 
     const fetched = await request(app).get(`/api/products/${product.id}`).set('Authorization', auth);

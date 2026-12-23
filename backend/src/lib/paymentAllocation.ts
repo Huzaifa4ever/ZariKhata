@@ -15,7 +15,7 @@ export interface Allocation {
 /**
  * Default allocation rule: oldest outstanding invoices first. `invoices`
  * must already be sorted oldest-first by the caller. Any amount left over
- * after every invoice is fully covered is returned as `unallocated` — an
+ * after every invoice is fully covered is returned as `unallocated` - an
  * overpayment becomes a credit balance on the party's ledger rather than
  * being forced onto an invoice (see farmerPayments/supplierPayments
  * services for how that's documented to the user).

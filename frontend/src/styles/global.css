@@ -1,8 +1,8 @@
 /* ==========================================================================
-   ZariKhata — design system
+   ZariKhata - design system
    --------------------------------------------------------------------------
    Everything is driven by the tokens in this first block. Light and dark are
-   two separate, hand-picked palettes (dark is NOT an inversion of light — the
+   two separate, hand-picked palettes (dark is NOT an inversion of light - the
    greens are lifted and desaturated so they stay legible on a dark field, and
    the neutrals carry a slight green undertone so the UI feels like one product
    in both modes).
@@ -33,7 +33,7 @@
   --green-900: #00451c;
   --green-950: #00270d;
 
-  /* --- accent: the "khata" side of the name — ledger gold, used sparingly --- */
+  /* --- accent: the "khata" side of the name - ledger gold, used sparingly --- */
   --gold-300: #e7b551;
   --gold-400: #d59d19;
   --gold-500: #bd8800;
@@ -373,7 +373,7 @@ hr {
   color: var(--text);
 }
 
-/* Slim, theme-aware scrollbars — the default chrome ones look out of place
+/* Slim, theme-aware scrollbars - the default chrome ones look out of place
    against a dark panel. */
 * {
   scrollbar-width: thin;
@@ -531,7 +531,7 @@ hr {
 .sidebar-link.active svg {
   color: var(--brand-text);
 }
-/* The accent rail on the active item — the one place the pure brand green
+/* The accent rail on the active item - the one place the pure brand green
    appears in the navigation. */
 .sidebar-link.active::before {
   content: '';
@@ -1077,7 +1077,7 @@ table.data-table {
 }
 .badge.void {
   background: var(--surface-3);
-  /* text-3 on surface-3 only reaches ~3.3:1 — too low for 11.5px type. */
+  /* text-3 on surface-3 only reaches ~3.3:1 - too low for 11.5px type. */
   color: var(--text-2);
   border-color: var(--border);
 }
@@ -1855,7 +1855,7 @@ table.data-table {
   flex-wrap: wrap;
 }
 
-/* A stat card that carries the brand accent — used for the figure that matters
+/* A stat card that carries the brand accent - used for the figure that matters
    most on a report (closing balance, total expenses). */
 .stat-card.accent::after {
   background: var(--brand);
@@ -1917,7 +1917,7 @@ table.data-table {
 }
 
 /* Inputs sit inside table cells, so they lose their own frame and inherit the
-   row — typing in a bill should feel like writing on the page, not filling a
+   row - typing in a bill should feel like writing on the page, not filling a
    form stacked on top of one. */
 .bill-table td {
   padding: 6px 10px;
@@ -2070,7 +2070,7 @@ table.data-table {
   transform: translateX(20px);
 }
 
-/* Reference data — invoice numbers, SKUs. Present for lookup, but never the
+/* Reference data - invoice numbers, SKUs. Present for lookup, but never the
    thing the eye lands on first; names carry the row. */
 .data-table td.cell-muted {
   color: var(--text-3);
