@@ -179,6 +179,20 @@ describe('super admin', () => {
     expect(await prisma.user.findUnique({ where: { id: superId } })).not.toBeNull();
   });
 
+  it('does not get a password-recovery code, which it could never redeem', async () => {
+    const res = await login(superUsername, superPassword);
+    const auth = `Bearer ${res.body.token}`;
+    // The recovery code is the shopkeeper's way back into their own books.
+    // A super admin is re-provisioned by the script instead, so handing it a
+    // password bypass would only weaken the most privileged account - and
+    // /recover accepts OWNER alone, so the code could never be redeemed.
+    expect((await request(app).get('/api/auth/recovery-code').set('Authorization', auth)).status).toBe(403);
+    expect(
+      (await request(app).post('/api/auth/recovery-code').set('Authorization', auth).send({ password: superPassword }))
+        .status,
+    ).toBe(403);
+  });
+
   /* ───────────────────── nothing else moved ───────────────────── */
 
   it('leaves ordinary employee permissions exactly as they were', async () => {

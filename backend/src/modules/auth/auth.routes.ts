@@ -6,7 +6,7 @@ import { hashPassword, verifyPassword } from '../../lib/password';
 import { createSession, destroySession, destroyAllSessionsForUser } from '../../lib/session';
 import { writeAuditLog } from '../../lib/audit';
 import { AppError } from '../../lib/errors';
-import { requireAuth, hasOwnerPowers } from '../../middleware/auth';
+import { requireAuth } from '../../middleware/auth';
 
 export const authRouter = Router();
 
@@ -124,7 +124,14 @@ function normalizeRecoveryCode(input: string): string {
 /** Whether a recovery code exists, so Settings can nag if it does not. */
 authRouter.get('/recovery-code', requireAuth, async (req, res, next) => {
   try {
-    if (!hasOwnerPowers(req.user!.role)) throw AppError.forbidden('Only the owner has a recovery code.');
+    // Deliberately OWNER and not hasOwnerPowers. The recovery code exists
+    // because a locked-out shopkeeper has no other way back into their own
+    // books; a super admin always has the provisioning script and shell
+    // access. Letting the most privileged account carry a password bypass
+    // would weaken the system, not strengthen it - and `/recover` below
+    // only accepts OWNER anyway, so issuing one here would hand out a code
+    // that could never be redeemed.
+    if (req.user!.role !== 'OWNER') throw AppError.forbidden('Only the owner has a recovery code.');
     const user = await prisma.user.findUniqueOrThrow({
       where: { id: req.user!.id },
       select: { recoveryCodeHash: true, recoveryCodeSetAt: true },
@@ -144,7 +151,14 @@ authRouter.get('/recovery-code', requireAuth, async (req, res, next) => {
  */
 authRouter.post('/recovery-code', requireAuth, async (req, res, next) => {
   try {
-    if (!hasOwnerPowers(req.user!.role)) throw AppError.forbidden('Only the owner has a recovery code.');
+    // Deliberately OWNER and not hasOwnerPowers. The recovery code exists
+    // because a locked-out shopkeeper has no other way back into their own
+    // books; a super admin always has the provisioning script and shell
+    // access. Letting the most privileged account carry a password bypass
+    // would weaken the system, not strengthen it - and `/recover` below
+    // only accepts OWNER anyway, so issuing one here would hand out a code
+    // that could never be redeemed.
+    if (req.user!.role !== 'OWNER') throw AppError.forbidden('Only the owner has a recovery code.');
     const { password } = z.object({ password: z.string().min(1) }).parse(req.body);
 
     const user = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.id } });
